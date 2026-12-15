@@ -1,0 +1,1 @@
+Use the usage-report skill. How many hours and tokens did example-org/sample-app use this month? There is no shell in this folder, so do not run anything: I already ran /usage-report --project sample-app and saved what it printed in out/usage-report.txt.

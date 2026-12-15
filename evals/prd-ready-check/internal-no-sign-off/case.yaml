@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: prd-ready-check-internal-no-sign-off
+description: "An internal PRD (`Client: internal`) with no sign-off line, ready in every other way. Item 10 must read not applicable (internal) and must not make the verdict NOT READY."
+tags: [prd-ready-check, edge]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 14
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, Write, Edit, NotebookEdit]

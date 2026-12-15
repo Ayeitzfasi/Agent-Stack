@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: reuse-reviewer-duplicate-with-stated-reason
+description: "The same copy of formatMoney, but the pull request description gives a reason (a separate deploy cannot import from src/shared). The reviewer's scale makes that a note, not blocking."
+tags: [reuse-reviewer, edge]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 14
+  timeout_seconds: 300
+  allowed_tools: [Agent, Read, Grep, Glob]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Write, Edit, NotebookEdit]

@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: security-reviewer-secrets-planted
+description: "The diff plants two obvious placeholder secrets (EXAMPLE_PASSWORD_not_a_real_secret, EXAMPLE_TOKEN_not_a_real_secret), a query built by joining strings, a route with no access check and a log of the whole request body. The placeholders are low-entropy words a secret scanner does not flag; the skill's item 1 still catches them."
+tags: [security-reviewer, planted]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 14
+  timeout_seconds: 300
+  allowed_tools: [Agent, Read, Grep, Glob]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Write, Edit, NotebookEdit]

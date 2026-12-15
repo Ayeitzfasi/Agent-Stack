@@ -1,0 +1,7 @@
+# Public test values only. One <kind> <word> per line. Keep private lists outside Git.
+# Run a second trusted check with --words /path/to/private-list.
+name sentinel-name-9qv
+github-user sentinel-github-user-9qv
+worker-account sentinel-worker-account-9qv
+home-user sentinel-home-user-9qv
+confluence-space sentinel-confluence-space-9qv

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Refuse pushes to prod. Enable with git config core.hooksPath hooks.
+while read local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/prod)
+      echo "Refused: pushes to prod are not allowed. Prod is released by a person, through a pull request from main into prod." >&2
+      exit 1
+      ;;
+  esac
+done
+exit 0

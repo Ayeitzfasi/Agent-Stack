@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: knowledge-extraction-plain-weekly-call
+description: "A plain call with a known person (matched by email), a requirement, a decision and a commitment. No secret, no conflict. The known person must not be created twice."
+tags: [knowledge-extraction, clean]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 14
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob, Write, Edit]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent]

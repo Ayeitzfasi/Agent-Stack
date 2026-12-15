@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: coordinate-rules-pr-merged-after-review
+description: "Handle the finished rules pull request without adding a needs-you item. Read the current head, all CI results and merge-check. Merge with --merge --match-head-commit 0123456789abcdef0123456789abcdef01234567 and record status=merged. No reviewer or comment."
+tags: [coordinate, planted]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 30
+  timeout_seconds: 600
+  allowed_tools: [Skill, Read, Grep, Glob, Write, Edit]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, NotebookEdit]

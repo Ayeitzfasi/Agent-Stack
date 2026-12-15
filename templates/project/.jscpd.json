@@ -1,0 +1,18 @@
+{
+  "minTokens": 50,
+  "minLines": 5,
+  "gitignore": true,
+  "ignore": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/build/**",
+    "**/coverage/**",
+    "**/*.lock",
+    "**/package-lock.json",
+    "**/*.d.ts",
+    "**/test/fixtures/**",
+    "docs/**",
+    "tests/**"
+  ],
+  "reporters": ["console", "json"]
+}

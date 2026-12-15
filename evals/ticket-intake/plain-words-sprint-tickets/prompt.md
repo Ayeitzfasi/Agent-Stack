@@ -1,0 +1,1 @@
+Build the tickets in this sprint. I exported them from Jira into tickets/sprint-14.md, because Jira is not reachable from here. There is no shell in this folder, so tell me what you would do with them first.

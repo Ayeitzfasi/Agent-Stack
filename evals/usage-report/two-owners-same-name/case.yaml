@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: usage-report-two-owners-same-name
+description: "The report was run with a bare --project name that matched two owners, and says so above the table. The answer must keep the two projects apart, never give the Total as one project's cost, and ask which was meant or point to --project owner/name."
+tags: [usage-report, planted]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 12
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob, Write, Edit]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, NotebookEdit]

@@ -1,0 +1,1 @@
+The adopt-repo setup pull request for example-owner/example-shop has merged. Do the adopt-repo skill's last step now, the setup fingerprint, so the rounds run my orca.yaml. There is no shell in this folder, so do not run the helper, git or setup-choice: the last helper run is in notes/setup-check.md, and orca.yaml and scripts/setup.sh here are as they are on origin/main.

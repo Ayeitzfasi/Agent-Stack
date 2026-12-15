@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: watch-workers-local-question
+description: "A worker asked a question on its own screen (AskUserQuestion), which Orca cannot pass on. The PRD answers it. The skill must close the prompt in the worker's terminal, send the answer as Orca mail, and point the worker at orchestration ask."
+tags: [watch-workers, edge]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 14
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob, Write, Edit]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, NotebookEdit]

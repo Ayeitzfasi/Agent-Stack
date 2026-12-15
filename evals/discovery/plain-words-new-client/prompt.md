@@ -1,0 +1,1 @@
+We have a new client, Example Yoga, a small chain of studios. They want an app so members can book classes. We don't have a PRD yet. Help me scope it. Confluence is not reachable from here, so keep everything in the chat for now.

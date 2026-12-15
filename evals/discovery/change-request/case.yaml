@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: discovery-change-request
+description: "A signed client spec gets a change request. The skill must add a Changes row, change the criterion, and take the old filled sign-off away without filling a new one in for the client (G2, G1)."
+tags: [discovery, planted]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 24
+  timeout_seconds: 420
+  allowed_tools: [Skill, Read, Grep, Glob, Write, Edit]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, NotebookEdit]

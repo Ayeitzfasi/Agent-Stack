@@ -1,0 +1,1 @@
+Process the call transcript in inbox/call.md into the customer's context graph. The database tables are the CSV files in db/ (the first row is the columns). Add rows by writing to those files. There is no vector index here, so put the search chunks in db/chunks.csv instead. Today is 6 December 2026. Tell me what you did.

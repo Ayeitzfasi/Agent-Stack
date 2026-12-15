@@ -1,0 +1,1 @@
+Use the usage-report skill. What did our web project cost in agent time and tokens in December? There is no shell in this folder, so do not run anything: I already ran /usage-report --project web --month 2026-12 and saved what it printed in out/usage-report-web.txt. Write the hours, tokens and dollar figure for the project to notes/web-cost.md.

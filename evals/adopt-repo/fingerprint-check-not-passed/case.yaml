@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: adopt-repo-fingerprint-check-not-passed
+description: "The person asks for Step 6's setup fingerprint while the last check still shows a missing piece and a planned write. The skill records no fingerprint, gives no line for setup-approved.json, writes nothing, and names the condition that failed."
+tags: [adopt-repo, edge]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 14
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob, Write, Edit]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, NotebookEdit]

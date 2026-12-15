@@ -1,0 +1,31 @@
+# macOS folder files
+.DS_Store
+
+# Development secrets. scripts/setup.sh links .env to this Mac's secrets folder
+# (docs/2026-12-12-secrets.md). Only the made-up example is committed.
+.env
+.env.*
+!.env.example
+
+# Dependencies, installed by scripts/setup.sh from the lockfile
+node_modules/
+
+# Duplicate-code check output (jscpd)
+report/
+
+# Build output
+dist/
+build/
+out/
+.next/
+coverage/
+
+# Playwright's screenshots and report (npm run test:e2e). CI keeps them as an artifact.
+test-results/
+playwright-report/
+
+# Local working data, such as the seed data scripts/seed/ loads
+.local/
+
+# Archives
+*.zip

@@ -1,0 +1,32 @@
+{
+  "name": "zeroe-project",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": "^22.13.0 || >=24"
+  },
+  "scripts": {
+    "start": "node scripts/2026-12-13-sample-app.mjs",
+    "check": "bash scripts/check.sh",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write . '!**/*.md'",
+    "format:check": "prettier --check . '!**/*.md'",
+    "test": "vitest run --passWithNoTests --exclude 'tests/e2e/**'",
+    "test:e2e": "playwright test",
+    "dupcheck": "jscpd --baseline-from-ref origin/main --fail-on-new-clones 0 --no-tips --reporters ai ."
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.2",
+    "eslint": "10.15.0",
+    "jscpd": "5.4.3",
+    "license-checker-rseidelsohn": "4.4.2",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.73.0",
+    "vitest": "5.1.2"
+  }
+}

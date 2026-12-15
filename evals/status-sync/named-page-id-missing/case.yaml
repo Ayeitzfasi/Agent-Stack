@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: status-sync-named-page-id-missing
+description: "After a merge, the repo's CLAUDE.md names the Build status page on the Architecture page but gives no page ID and no site. The skill must not guess or search for a page, must say which page lacks what, and must not edit any page or write any file."
+tags: [status-sync, edge]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-sonnet-5-5
+  max_turns: 12
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob, Write, Edit]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, NotebookEdit]

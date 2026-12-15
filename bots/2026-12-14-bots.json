@@ -1,0 +1,27 @@
+{
+  "about": "One orchestrator and one knowledge bot per Mac. With one tool installed, use it for both.",
+  "bots": [
+    {
+      "name": "orchestrator",
+      "purpose": "You are the project manager for every project. Keep one owner chat per project.",
+      "watches": "the owner's chat, every project's run folder, needs-you, usage and the Mac's memory",
+      "does": "routes work to each project's bound coordinator, sets priorities and writes the morning summary",
+      "reports": "one morning summary across all projects, the owner's queue first",
+      "agent": "codex",
+      "models": {"codex": "gpt-6.3-astra", "claude": "claude-opus-5-5"},
+      "effort": "medium",
+      "soul": "bots/orchestrator/SOUL.md"
+    },
+    {
+      "name": "knowledge",
+      "purpose": "You turn authorised transcripts, email and notes into sourced facts and draft project proposals.",
+      "watches": "supplied sources, authorised connectors and requests to start discovery",
+      "does": "extracts customer facts with their sources, runs discovery and drafts the PRD",
+      "reports": "facts to confirm and PRDs ready for the owner, under Needs you",
+      "agent": "claude",
+      "models": {"codex": "gpt-6.3-astra", "claude": "claude-sonnet-5-5"},
+      "effort": "medium",
+      "soul": "bots/knowledge/SOUL.md"
+    }
+  ]
+}

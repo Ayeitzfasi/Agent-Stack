@@ -1,0 +1,29 @@
+# Agent-Stack — Variance Log
+
+Running record of where the project diverged from intent. Two kinds of entries, kept
+distinct:
+
+- **Shipped/operational variances (`V-#`)** — something behaved differently than the
+  plan assumed: a wrong default, a gotcha hit on first run, an infra reality the docs
+  didn't expect. Records the gap and what closed it, so it isn't repeated.
+- **Documentation concerns (`VAR-#`)** — a claim that is stale, best-match, or
+  unverified and could be mistaken for confirmed fact. Records what was written, what
+  is actually true, and the action needed.
+
+Archive floor V-55. No documentation concern numbers were used before import.
+
+## Shipped / operational variances (`V-#`)
+
+_None._
+
+## Documentation concerns (`VAR-#`)
+
+_None._
+
+## Status values
+
+| Status | Meaning |
+|---|---|
+| Open | Logged, not yet corrected |
+| Resolved | Corrected / closed (kept for the trail) |
+| Deferred | Known, intentionally not addressed now |

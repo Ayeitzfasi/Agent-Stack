@@ -1,0 +1,13 @@
+# Orca's per-repo settings, committed so every Mac sets up a workspace the same way.
+# Format: Orca 1.4.305's own orca.yaml reader on this Mac (keys scripts.setup,
+# scripts.archive and setupAgentStartupPolicy).
+#
+# setup runs in each new workspace Orca makes. scripts/setup.sh is safe to run twice.
+# archive runs before Orca removes a workspace, and only when the remove is given
+# --run-hooks. It only writes a log line: it can never lose work, and branches are
+# deleted only by the coordinator's clean-up, after it checks the branch is in main.
+# wait-for-setup: an agent started with the workspace waits until setup has finished.
+scripts:
+  setup: bash scripts/setup.sh
+  archive: echo "orca archive hook ran in $(pwd) on branch $(git branch --show-current 2>/dev/null), nothing removed"
+setupAgentStartupPolicy: wait-for-setup

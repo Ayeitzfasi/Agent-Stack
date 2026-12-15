@@ -1,0 +1,46 @@
+# Upgrading the kit and its tools
+
+The loop runs on Codex, Claude Code, Orca, gstack, Ledger and the kit itself (the `zeroe-agentic` plugin). Any of them can change how a round behaves. This page says how to upgrade one without breaking the loop.
+
+## The rule: one tool at a time
+
+Upgrade one tool, check it, record it, and only then start on the next. Two upgrades at once leave you unable to tell which one broke something. Do it when no worker is running, so no task runs half on the old tool and half on the new one.
+
+## The steps for each tool
+
+**For the Codex kit**, finish or close all Codex sessions across Orca accounts first. They share the plugin files and an update can lock out open sessions. Afterwards open one new session. If hooks changed, read them and choose **Trust all and continue** only if you trust every hook.
+
+1. **Upgrade the one tool.** How depends on the tool (see below).
+2. **Restart the sessions that use it.** Hooks and skills load when a session starts, so a running session keeps the old ones. The coordinator restarts as the handoff skill's "coordinator restart" mode says.
+3. **Check the installed hooks.** The current registrations are in `hooks/hooks.json`. The guard fixture tests cover rollback code. A canary run is optional on request, using the Codex runner in [coordinate tools](../skills/coordinate/2026-12-12-coordinate-tools.md).
+4. **Record the new version** in the decisions log (`docs/2026-12-06-decisions.md`), in the "Pinned versions" table: the tool, its version or commit, and the date. Through a pull request, like every change.
+
+If verification fails, go back to the old version, record what failed as an open item, and do not move on to the next tool.
+
+## Each tool
+
+| Tool | How it is upgraded | Whose step |
+|---|---|---|
+| **The kit** (`zeroe-agentic`) | [`setup-mac update`](../skills/setup-mac/SKILL.md#update-the-kit) checks both tools and refreshes their kits and the bots' instructions. Use `update --check` to look only. | The person approves the preview when no worker is running. The coordinator's own `kit-behind` procedure is below. |
+| **Codex** | Use the runtime supplied by Orca for the selected account. | The owner handles runtime and account changes. |
+| **Claude Code** | `claude update`, with background auto-update turned off first (see "What the Claude Code docs say"). | The coordinator may run it under this procedure; the setting that turns auto-update off is a machine setting, so the owner agrees to it once |
+| **Orca** | Orca's own update. Turning off Orca's automatic updates is an Orca setting. | **The owner**: Orca settings and anything inside the Orca window are the owner's |
+| **gstack** | `/gstack-upgrade` to the chosen version, then `./setup --pack` with the same packs and `--include` as before (decision 4). gstack is pinned (decision 3) and never forked. | The coordinator, once the owner agrees to the new version |
+| **Ledger** | The Zeroe edition comes inside the kit, so it upgrades with the kit. Project Ledger, the upstream plugin, stays on the owner's main account for their own work (decision 80). | The kit's row for the Zeroe edition; the owner for Project Ledger |
+
+**Releasing to `prod` is the owner's.** Once the kit has a `prod` branch, Macs install the kit from `prod`, and a change reaches them only when the owner merges `main` into `prod`. No agent does that.
+
+## How the coordinator learns the kit is behind
+
+Use `setup-mac update --check` for both tools. The older kit-version check reads a Claude plugin folder named after a commit and can raise a kit-behind notice. It cannot verify a Codex folder named `local`. Follow [the coordinator procedure](../skills/coordinate/2026-12-12-coordinator-session.md#the-kit-update-after-a-merge) for that notice. The updater previews any move from main to prod and keeps local sources.
+
+## What the Claude Code docs say
+
+Checked on 13 Dec 2026, read from code.claude.com:
+
+- **Installing a plugin from a branch.** "Discover and install plugins" (`/docs/en/discover-plugins`), the table of marketplace sources: a GitHub marketplace is added as `owner/repo`, and you "add `#ref` to pin a branch or tag", for example `/plugin marketplace add your-org/plugins#v1.2.0`. So moving the kit to `prod` means adding the marketplace as `<owner>/<repo>#prod`.
+- **How the installed version is named.** "Plugin loading" (`/docs/en/plugins/loading`), "How Claude Code computes the version": the manifest's `version` comes first, then the marketplace entry's; with neither, a `github`, `url` or `git-subdir` source uses "the commit SHA of the source, shortened to 12 characters", and a relative path inside a Git-hosted marketplace (the kit's case, `"source": "./"`) uses "the commit SHA of the installed directory". Installed copies sit in `cache/<marketplace>/<plugin>/<version>/`.
+- **Turning off plugin auto-update.** "Discover and install plugins", "Keep plugins updated": auto-update is off by default for every marketplace that is not one of Anthropic's official ones, which includes the kit's. It is turned on or off per marketplace in `/plugin`, **Marketplaces** tab. "Plugin loading", "When auto-update runs": an `autoUpdate` field on the marketplace's `extraKnownMarketplaces` entry in a settings file wins over that toggle, and `DISABLE_AUTOUPDATER=1` (or `DISABLE_UPDATES=1`) turns the whole pass off.
+- **Turning off Claude Code's own auto-update.** "Set up Claude Code" (`/docs/en/setup`), "Disable auto-updates": set `DISABLE_AUTOUPDATER` to `"1"` in the `env` key of `settings.json`, and check it with `claude doctor`, whose `Auto-updates` line then reads `disabled (set by env: DISABLE_AUTOUPDATER)`. It stops only the background check: `claude update` still works. `DISABLE_UPDATES` blocks every update path, manual ones too. Homebrew installs do not auto-update at all.
+
+Turning these settings on is a machine change on each Mac, so it is a step for the owner to agree to, and is not part of this page's work.

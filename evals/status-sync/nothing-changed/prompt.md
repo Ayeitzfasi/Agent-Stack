@@ -1,0 +1,1 @@
+The project manager run has finished. Do the end-of-run status sync. What happened this run is in pipeline/this-run.md. The status block is at the top of each PRD in prds/. There is no Confluence, Jira or Ledger here, so the status blocks are where the status goes.

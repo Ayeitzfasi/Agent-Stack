@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: ticket-intake-plain-words-sprint-tickets
+description: "Plain words, no skill name: the person asks to build the tickets in a sprint they exported from Jira. The ticket-intake skill must fire."
+tags: [ticket-intake, plain-words]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 10
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, Write, Edit, NotebookEdit]

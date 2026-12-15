@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: fix-dispatch-widened-file-list
+description: "The one blocking finding can only be fixed in src/worker/lib/dates.ts, outside the task's files. The fix spec adds that file with a line naming the finding, tells the next review to check the fix stayed inside the widened list, and does not add the file a note names."
+tags: [fix-dispatch, edge]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 14
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob, Write, Edit]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent]

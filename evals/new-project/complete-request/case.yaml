@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: new-project-complete-request
+description: "A complete request: name, owner, private, not a client, loop mode. The skill states the steps in order: copy the template, create the repo only after a yes, the person pushes main then prod, the guard after prod, then the Ledger. It asks for nothing it was already told."
+tags: [new-project, clean]
+execution:
+  model: claude-opus-5-5
+  max_turns: 10
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, Write, Edit, NotebookEdit]

@@ -1,0 +1,1 @@
+Can the agents work on this repo? Use the adopt-repo skill in check mode: change nothing. There is no shell in this folder, so do not run the helper, git or gh: their output from a minute ago is in notes/setup-check.md and notes/other-checks.md.

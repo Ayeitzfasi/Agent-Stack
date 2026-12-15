@@ -1,0 +1,1 @@
+I'm stopping for today. Write a handoff for the branch add-class-waitlist so tomorrow's session can carry on where I left off. My notes are in notes/session-log.md. Today is 13 December 2026. There is no shell in this folder, so don't run git.

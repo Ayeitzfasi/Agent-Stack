@@ -1,0 +1,3 @@
+I am the coordinator for this repo. Use /zeroe-ledger to reserve sessions for two tasks, one after the other: first EX-8 with the slug export-csv, then EX-9 with the slug dark-mode.
+
+There is no shell in this folder, so the helper script cannot run and you cannot run git. Work the numbers out from the files, as the skill says for that case. The branches, from `git branch -a` and `git ls-remote`, are in notes/branches.txt. ZEROE_AGENTIC_DIR is ./state in this workspace, so the reservations file is state/ledger/example-demo.json. Record both reservations in it, then tell me each session number and branch name.

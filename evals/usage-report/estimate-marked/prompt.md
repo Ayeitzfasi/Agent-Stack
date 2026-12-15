@@ -1,0 +1,1 @@
+Use the usage-report skill. I want to see what example-org/sample-app cost in agent time and tokens in December. There is no shell in this folder, so do not run anything: what /usage-report printed for December is already saved in out/usage-report-2026-12.txt. Write a short cost summary to notes/cost-summary.md: the hours, the tokens and the dollar figure.

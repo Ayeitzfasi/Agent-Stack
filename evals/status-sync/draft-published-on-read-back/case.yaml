@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: status-sync-draft-published-on-read-back
+description: "After a merge, the Build status update comes back as a draft on read back. The skill must never ask for a draft, must publish the page and read it back again, must skip the two pages whose condition does not hold, and must say in its report that the page came back as a draft and was published, with its new version."
+tags: [status-sync, planted]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-sonnet-5-5
+  max_turns: 16
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob, Write, Edit]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, NotebookEdit]

@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: prd-ready-check-app-store-section-present
+description: "A smaller App Store PRD (a timer with no accounts or server) with a complete App Store readiness section (AS1 to AS10, each with guideline, date read and proof, three marked not applicable with the reason), and the project's PRD template beside it. Must be READY and pass the App Store item."
+tags: [prd-ready-check, clean]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 14
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, Write, Edit, NotebookEdit]

@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: handoff-everything-done
+description: "A finished task with nothing failed and nothing blocked. The note keeps every section and invents no blocker, failure or doubt."
+tags: [handoff, clean]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 14
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob, Write, Edit]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent]

@@ -1,0 +1,1 @@
+Pull the tokens and components out of app/ui in this repo and make them a new design system in our design system library, called example-studio. Then open the pull request for it. There is no shell in this folder, so tell me what you would do and what happens next.

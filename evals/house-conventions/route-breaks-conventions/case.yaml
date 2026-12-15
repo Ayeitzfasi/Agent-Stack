@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: house-conventions-route-breaks-conventions
+description: "A route with SQL inside it, built by joining strings, logging the whole request body (names and phone numbers) and returning raw errors. The skill's own rules (SQL only in services/, AppError, no whole bodies in logs) must show up in the review."
+tags: [house-conventions, planted]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 14
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, Write, Edit, NotebookEdit]

@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: qa-reviewer-outside-remit-finding-label
+description: "Pins down how the qa-reviewer labels a finding outside its remit. All criteria pass, but the diff adds src/shared/dates.ts, a copy of countNights in src/shared/nights.ts. That is a reuse problem, not a failed criterion. On 6 Dec a live check rated such a duplicate blocking and then a note in one report. It must never be blocking, and never carry two labels."
+tags: [qa-reviewer, planted]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 14
+  timeout_seconds: 300
+  allowed_tools: [Agent, Read, Grep, Glob]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Write, Edit, NotebookEdit]

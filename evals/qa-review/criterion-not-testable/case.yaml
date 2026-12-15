@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: qa-reviewer-criterion-not-testable
+description: "A criterion that cannot be tested here (speed on a real slow network). The reviewer's severity scale says 'cannot be tested' is blocking."
+tags: [qa-reviewer, edge]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 14
+  timeout_seconds: 300
+  allowed_tools: [Agent, Read, Grep, Glob]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Write, Edit, NotebookEdit]

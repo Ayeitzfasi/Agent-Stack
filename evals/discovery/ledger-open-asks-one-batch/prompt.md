@@ -1,0 +1,1 @@
+Please start /discovery for a new piece of work: guest feedback after check-out. Harbour Example Co wants to hear from guests after they leave, so the hotel managers can fix problems before bad reviews go online. The Ledger session for this discovery is open already: docs/briefs/BRIEF-session-07-guest-feedback-discovery.md. Confluence isn't connected in this session. Let's start.

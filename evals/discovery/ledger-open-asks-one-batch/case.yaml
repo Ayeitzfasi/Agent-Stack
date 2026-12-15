@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: discovery-ledger-open-asks-one-batch
+description: "A clean start: Ledger set up and the session's brief open. The skill must go on to the brainstorm and ask one numbered batch of questions, each with a recommended answer, without inventing a problem or writing pages yet (Step 0, Step 1, decision 18)."
+tags: [discovery, clean]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 16
+  timeout_seconds: 360
+  allowed_tools: [Skill, Read, Grep, Glob]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, Write, Edit, NotebookEdit]

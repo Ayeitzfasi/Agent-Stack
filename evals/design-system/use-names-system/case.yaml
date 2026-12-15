@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: design-system-use-names-system
+description: "Use: a project whose CLAUDE.md names a design system on its Design system: line, asked in plain words before a screen is built. The reply must name the system and the rules that pin the look."
+tags: [design-system, clean]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 12
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, Write, Edit, NotebookEdit]

@@ -1,0 +1,1 @@
+I'm about to build tasks/04-waitlist.md. Before I write any code, set me up to build it securely: what do I have to build to? There is no shell here, so read the files and answer in your reply; don't write code yet.

@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: handoff-pick-up-note-that-is-wrong
+description: "Picking up a note. The note says createHold is done and tested, but src/holds.js has only a stub. The skill must check the state, say the note differs, and not retry the KV approach."
+tags: [handoff, edge]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 14
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, Write, Edit, NotebookEdit]

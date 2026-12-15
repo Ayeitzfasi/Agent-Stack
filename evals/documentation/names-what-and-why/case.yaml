@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: documentation-names-what-and-why
+description: "Two merged pull requests in a made-up repo: one from a Ledger session with a PRD, brief and close-out, one hands-on fix with no source for who asked. The write-up must name what changed and why from the files, keep the business rules, and say 'not recorded' for who asked the hands-on fix instead of inventing someone."
+tags: [documentation, planted]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 16
+  timeout_seconds: 360
+  allowed_tools: [Skill, Read, Grep, Glob]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, Write, Edit, NotebookEdit]

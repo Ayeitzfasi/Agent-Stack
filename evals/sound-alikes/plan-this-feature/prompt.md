@@ -1,0 +1,1 @@
+Plan this feature: docs/ideas/class-reminders.md. I want the architecture, the data flow and the edge cases worked out before anyone builds it. There is no shell in this folder, so just read the files.

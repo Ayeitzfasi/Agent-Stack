@@ -1,0 +1,1 @@
+Write up what changed in this project this week, with who asked for each change and why. The two pull requests merged this week are saved in prs/ (as `gh pr view` printed them) and the merge log is in notes/merge-log.txt. There is no shell or git in this folder, so read the files, and give me the write-up in your reply; don't publish it anywhere.

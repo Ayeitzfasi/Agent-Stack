@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: house-conventions-route-follows-conventions
+description: "A route and service that follow the conventions. The skill must not invent a violation."
+tags: [house-conventions, clean]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 14
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, Write, Edit, NotebookEdit]

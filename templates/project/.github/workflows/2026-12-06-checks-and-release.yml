@@ -1,0 +1,141 @@
+# Checks and release for a project made from the Zeroe starter template (decision 23).
+#
+# Two branches last: main, where work is merged and checked but not live, and prod, which is
+# what goes live.
+# - Every pull request into main or prod runs the checks: scripts/check.sh, which the project
+#   fills in for its stack.
+# - A push to prod (a person merging the release pull request from main into prod) runs the
+#   checks again, then the deploy job.
+# - A push to main (a pull request merged into main) runs the checks again, so main is known to
+#   be green. It deploys nothing: the deploy job runs only on a push to prod.
+#
+# Rules for this file:
+# - Read only by default. A job that needs more asks for it in its own permissions block.
+# - Every action is pinned to a full commit SHA, with its version in a comment.
+# - No secret values here. A secret is named, as secrets.NAME. A production secret's value
+#   lives only in the production environment (Settings, Environments, production), limited to
+#   the prod branch. See "Where the deploy secrets go" in README.md.
+# - After green CI the coordinator runs merge-check.sh. A deploy job change goes to a person.
+
+name: Checks and release
+
+on:
+  pull_request:
+    branches: [main, prod]
+  push:
+    branches: [main, prod]
+
+permissions:
+  contents: read
+
+concurrency:
+  # A newer push to the same pull request cancels its older check run. Runs on prod queue
+  # instead, so a release is never cut off half way.
+  group: checks-and-release-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The whole history, so origin/main is there for the duplicate-code check to compare with.
+          fetch-depth: 0
+
+      # The pinned tools need Node 22.13 or newer (eslint 10: ^22.13.0 or >=24), so the checks
+      # never run on whatever Node the runner happens to have. 24 is the active LTS line; the
+      # action takes its newest 24.x release. No cache: the runs stay the same whatever a
+      # project later puts in package.json's packageManager field.
+      - name: Set up Node 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Run the project's checks (scripts/check.sh)
+        run: |
+          set -eu
+          if [ ! -f scripts/check.sh ]; then
+            echo "::error file=scripts/check.sh::scripts/check.sh is missing. This project must provide it: the script runs the project's tests and other checks, and exits non-zero when one fails."
+            exit 1
+          fi
+          bash scripts/check.sh
+
+      # The same command workers run before a pull request and the kit's Stop hook runs (decision
+      # 44): jscpd, pinned in package.json, fails on a copy this branch adds compared with main.
+      # check.sh above has installed it. A project with no dupcheck script skips it with a notice.
+      - name: Duplicate-code check (npm run dupcheck)
+        run: |
+          set -eu
+          if [ ! -f package.json ] || [ "$(npm pkg get scripts.dupcheck)" = "{}" ]; then
+            echo "::notice::No dupcheck script in package.json, so the duplicate-code check is skipped."
+            exit 0
+          fi
+          npm run dupcheck
+
+  deploy:
+    name: Deploy to production
+    needs: checks
+    # Only a push to prod deploys. Pull requests, and anything on main, never reach this job.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/prod'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The production environment is where the repo can require a person's approval before
+    # this job runs, and where the deploy secrets live. GitHub makes it on the first run if it
+    # does not exist yet, with no approval rule and no secrets.
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    # Read only until the project's deploy step needs more. Widen it here, on this job only.
+    # For example, a host that signs in with GitHub's OpenID Connect token needs
+    # "id-token: write".
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The deploy step and the smoke test below both need the code.
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The project replaces this step with its host's deploy step, and removes the exit 1.
+      # Name each secret it needs, for example:
+      #   env:
+      #     DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+      # and put the value only in the production environment (Settings, Environments,
+      # production), limited to the prod branch. Never in repository secrets, never in this
+      # file. On a plan without environments, keep no deploy secret in GitHub at all. See
+      # "Where the deploy secrets go" in README.md.
+      # Pin any action it uses to a full commit SHA, with its version in a comment.
+      - name: Deploy (placeholder, fill in for this project's host)
+        run: |
+          echo "::error::No deploy step yet. This project must fill in its host's deploy step in .github/workflows/2026-12-06-checks-and-release.yml, job 'deploy'. Until it does, this job fails and nothing goes live."
+          exit 1
+
+      # A deploy can "succeed" while the site is broken. This loads the home page and the
+      # health route of the live site, five tries ten seconds apart, and fails the job on
+      # anything but success. The address is the Actions variable PRODUCTION_URL, set on the
+      # Variables tab under Actions: a plain variable, because any visitor can see the
+      # address. The health route is /health unless SMOKE_HEALTH_PATH says another.
+      - name: Smoke test the live site (scripts/smoke.sh)
+        env:
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+        run: |
+          set -eu
+          if [ -z "${PRODUCTION_URL:-}" ]; then
+            echo "::error::The Actions variable PRODUCTION_URL is not set, so the live site cannot be smoke tested. Set it to the site's address, on the Variables tab under Actions."
+            exit 1
+          fi
+          bash scripts/smoke.sh "$PRODUCTION_URL"

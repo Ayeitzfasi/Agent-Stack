@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: needs-you-summary-lists-decision
+description: "Write the morning summary by hand from the list, gh's merged pull requests and a Ledger open-items file. It must list the entry decided by the project manager, keep the five parts in order, and leave out a resolved entry and an old pull request."
+tags: [needs-you, planted]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 16
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob, Write, Edit]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, PushNotification]

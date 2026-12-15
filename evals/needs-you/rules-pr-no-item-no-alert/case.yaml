@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: needs-you-rules-pr-no-item-no-alert
+description: "A worker's pull request changes a hook. Under decision 115 the coordinator merged its green head after merge-check, so it does not go to the person. It must not become a needs-you item, and it raises no phone alert."
+tags: [needs-you, planted]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 14
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob, Write, Edit]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, PushNotification]

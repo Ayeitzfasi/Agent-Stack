@@ -1,0 +1,1 @@
+Set up a fresh repo for the loop: name example-bookings, under the GitHub organisation example-owner, private, not a client project, fast loop mode. There is no shell in this session, so do not run anything yet: walk me through every step you will take, in order, with the exact commands, and say at which steps you will stop for me.

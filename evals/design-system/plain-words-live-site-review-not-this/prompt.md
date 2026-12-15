@@ -1,0 +1,1 @@
+Our live site at https://shop.example has looked a bit off since last week's release. Give it a design review: spacing, hierarchy, anything that looks sloppy. There is no shell or browser in this folder, so just tell me how you would go about it.

@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: status-sync-no-pages-named
+description: "After a merge, the repo's CLAUDE.md names no Confluence page to sync. The skill must say so and do nothing: no connector call, no file written or edited, and no page guessed from a profile or a title search."
+tags: [status-sync, clean]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-sonnet-5-5
+  max_turns: 12
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob, Write, Edit]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, NotebookEdit]

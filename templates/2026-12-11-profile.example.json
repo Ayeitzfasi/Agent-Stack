@@ -1,0 +1,39 @@
+{
+  "owner": {
+    "name": "Sam Example",
+    "githubRepoForLiveTests": "example-org/example-repo"
+  },
+  "accounts": [
+    { "name": "sam-home", "role": "home", "orcaProfileHome": null },
+    { "name": "sam-worker", "role": "worker", "orcaProfileHome": "/Users/sam/example-orca-profile-home" }
+  ],
+  "limits": {
+    "homeStart": 90,
+    "workerStart": 85,
+    "paceFrom": 60,
+    "maxWorkers": 3
+  },
+  "credits": {
+    "reserveUsd": 20
+  },
+  "design": {
+    "skill": "super-designer"
+  },
+  "confluence": {
+    "example-org/example-repo": {
+      "site": "example.atlassian.net",
+      "space": "EXAMPLE",
+      "parent": "Example project pages",
+      "pages": {
+        "architecture": "100001",
+        "decisions": "100002",
+        "how-the-kit-works": "100003"
+      }
+    }
+  },
+  "tracker": {
+    "kind": "none",
+    "description": "kind is one of jira, linear, github-issues, confluence, other (say here what it is) or none"
+  },
+  "trustedBots": []
+}

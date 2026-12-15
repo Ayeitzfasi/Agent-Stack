@@ -1,0 +1,63 @@
+{
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "claude-usage-footer",
+  "name": "Claude usage footer",
+  "version": "0.1.1",
+  "description": "Shows the 5-hour, weekly and Fable usage of every Claude account in Orca's status bar, read once a minute from `orca account list --json`.",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "pluginApi": 1,
+  "main": "src/main.mjs",
+  "contributes": {
+    "commands": [
+      {
+        "id": "refresh",
+        "title": "Claude usage footer: refresh now"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "claude-usage",
+        "text": "Claude usage: reading…",
+        "icon": "gauge",
+        "tooltip": "Claude usage for every account. Click to refresh now.",
+        "command": "refresh"
+      }
+    ],
+    "settings": [
+      {
+        "key": "homeLabel",
+        "title": "Name for System default",
+        "description": "Shown for Orca's System default Claude account, the sign-in in your own Claude folder.",
+        "type": "string",
+        "default": "Home",
+        "maxLength": 40
+      },
+      {
+        "key": "otherLabel",
+        "title": "Name for other accounts",
+        "description": "Shown for an Orca managed Claude account that Account names does not name. With more than one such account, a number is added.",
+        "type": "string",
+        "default": "Work account",
+        "maxLength": 40
+      },
+      {
+        "key": "accountLabels",
+        "title": "Account names",
+        "description": "Optional. One per line: an account ID from `orca account list`, then =, then its name. Lines starting with # and lines over 200 characters are ignored.",
+        "type": "string",
+        "multiline": true,
+        "default": "",
+        "maxLength": 2000,
+        "placeholder": "account-id=Name"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "settings:own"
+    }
+  ]
+}

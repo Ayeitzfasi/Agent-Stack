@@ -1,0 +1,1 @@
+Please split prd/late-checkout.md into tasks for the workers, as queue files the coordinator can start. It has already passed the ready check and the engineering review of the plan (see its Status line). Print each file in full; don't write anything.

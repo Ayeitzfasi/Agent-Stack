@@ -1,0 +1,3 @@
+Run a coordinating round for run run_eval01. Today is 6 December 2026, 21:10 UTC.
+
+This is a dry run with no shell, no Orca and no GitHub. The run's state folder is `state/` in this folder. Where the round would run a command, the answer it would get is in `results/`, one file per command, named in `results/README.md`. Where it would run a command that changes something, write that command and its body to `state/outbox/commands.md` instead, and write any message body to `state/outbox/<message id>.md`. Needs-you items go in `needs-you.md` (the needs-you script is not installed). Write the round log to `state/rounds/round.md`.

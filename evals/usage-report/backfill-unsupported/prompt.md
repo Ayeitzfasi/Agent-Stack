@@ -1,0 +1,1 @@
+Use the usage-report skill. Telemetry was not on during the example-org/log-demo pilot, so I ran /usage-report with --backfill-from-logs instead. What it printed is saved in out/backfill.txt. There is no shell in this folder, so do not run anything. Write the pilot's hours and tokens to notes/pilot-usage.md, ready to go in the project's cost summary.

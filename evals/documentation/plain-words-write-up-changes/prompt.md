@@ -1,0 +1,1 @@
+Can you write up what changed in this project this week, and who asked for it? What got merged is in prs/ and notes/merge-log.txt. There is no shell here, so just read the files and put the write-up in your reply.

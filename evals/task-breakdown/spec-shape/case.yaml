@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: task-breakdown-spec-shape
+description: "A ready two-feature PRD where one feature makes a new file. Every task must come out as a queue file in the worker spec template's shape: a header with title: and files:, the sections in order, and a Finish list that ends with worker_done."
+tags: [task-breakdown, edge]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 14
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, Write, Edit, NotebookEdit]

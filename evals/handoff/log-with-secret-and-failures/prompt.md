@@ -1,0 +1,1 @@
+I am ending this session. Write the handoff note for the branch add-booking-holds. Today is 6 December 2026. My session log is in notes/session-log.md. There is no shell in this folder, so do not run git: just write the note where the handoff skill says and tell me what you would still commit and push.

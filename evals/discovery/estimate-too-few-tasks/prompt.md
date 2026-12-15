@@ -1,0 +1,1 @@
+Use /discovery for this. We're in the middle of discovery for loyalty points (the Ledger session is open: docs/briefs/BRIEF-session-06-loyalty-points-discovery.md; the draft spec is docs/2026-12-13-prd-loyalty-points.md). The client just asked how many hours the build will take. The latest usage report is in notes/usage-report.md. What estimate can I give them?

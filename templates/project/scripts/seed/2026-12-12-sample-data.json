@@ -1,0 +1,37 @@
+{
+  "note": "Made-up seed data for development, tests and the prototype. Every name, address and number here is invented; none is a client's record.",
+  "people": [
+    {
+      "id": "person-001",
+      "name": "Ada Example",
+      "email": "ada@example.com",
+      "role": "admin"
+    },
+    {
+      "id": "person-002",
+      "name": "Ben Sample",
+      "email": "ben@example.com",
+      "role": "member"
+    },
+    {
+      "id": "person-003",
+      "name": "Cleo Placeholder",
+      "email": "cleo@example.com",
+      "role": "member"
+    }
+  ],
+  "items": [
+    {
+      "id": "item-001",
+      "title": "First sample item",
+      "ownerId": "person-001",
+      "status": "open"
+    },
+    {
+      "id": "item-002",
+      "title": "Second sample item",
+      "ownerId": "person-002",
+      "status": "done"
+    }
+  ]
+}

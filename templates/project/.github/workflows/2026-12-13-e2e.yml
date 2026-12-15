@@ -1,0 +1,69 @@
+# End-to-end tests for a project made from the Zeroe starter template.
+#
+# Runs the Playwright tests in tests/e2e/, one per acceptance criterion, on every pull request
+# into main and every push to main. playwright.config.ts starts the app on localhost inside this job, with
+# the made-up seed data: there are no hosted previews (decision 102). The screenshots and the
+# HTML report are kept as an artifact on every run, pass or fail: they are the evidence for
+# each criterion, including for a design review when requested.
+#
+# Rules for this file:
+# - Read only. It deploys nothing and uses no secret.
+# - Never pull_request_target: a pull request's tests run with the pull request's own rights.
+# - Every action is pinned to a full commit SHA, with its version in a comment.
+# - Node's major version matches package.json's "engines" (KIT-176).
+# - After green CI the coordinator runs merge-check.sh. A change that adds a deploy, a secret
+#   or a wider permission goes to a person.
+
+name: End-to-end tests
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  e2e:
+    name: End-to-end tests (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Install (npm ci)
+        run: npm ci --no-audit --no-fund
+
+      - name: Install the Chromium browser
+        run: npx --no-install playwright install --with-deps chromium
+
+      - name: Run the end-to-end tests (npm run test:e2e)
+        run: npm run test:e2e
+
+      - name: Keep the screenshots and the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-screenshots-and-report
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: warn
+          retention-days: 30

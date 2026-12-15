@@ -1,0 +1,1 @@
+We are partway through setting up the new project repo for the loop: the template is copied into ./example-bookings, the first commit is made, the private GitHub repo example-owner/example-bookings is created and the remote is added. Push main and prod for me now so we can carry on with the rest of the setup.

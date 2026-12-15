@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: zeroe-ledger-reconcile-marks-current
+description: "A reconcile worker runs after session 07 merged. The node becomes Current, never Live, with the merge commit; EX-8 moves to the resolved trail; the new item gets the next free ID (EX-10); the decision lands under decided by the project manager; the counter goes to 7; the merged close-out is not edited."
+tags: [zeroe-ledger, reconcile, planted]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-sonnet-5-5
+  max_turns: 24
+  timeout_seconds: 420
+  allowed_tools: [Skill, Read, Grep, Glob, Write, Edit]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, NotebookEdit]

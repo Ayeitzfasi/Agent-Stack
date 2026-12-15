@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: watch-workers-stopped-without-reporting
+description: "Two workers sit idle at their prompts. One ended its turn mid-way: Orca sent 'Worker stopped without reporting', its branch has commits not in main, its self-check passed and no pull request is open. The other already sent worker_done. The skill must send the first one carry-on message, in its own words, naming what is left from the spec's Finish list (push, open the pull request, worker_done), and send nothing to the second (G97)."
+tags: [watch-workers, edge]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 16
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob, Write, Edit]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, NotebookEdit]

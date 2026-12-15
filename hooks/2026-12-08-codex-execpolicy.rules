@@ -1,0 +1,200 @@
+# Codex control for Zeroe's agentic loop (decision 53 part 4, decision 64): the second layer.
+#
+# The first layer is Codex's own sandbox: workspace-write with network access off and the approval
+# policy "never", made the default by the Codex home's config.toml and made binding by
+# /etc/codex/requirements.toml (docs/2026-12-08-codex-control.md). In it `gh`, `git push`, `curl`
+# and deploy tools cannot reach the network, `.git` is read-only, and `orca` cannot reach Orca.
+# So a Codex worker only edits files and ends its turn with a final message; the coordinator
+# commits, pushes and opens the pull request.
+#
+# This file is the second layer. For Codex sessions it refuses ("forbidden") what decision 53
+# part (4) names: `gh pr merge`, `gh pr comment`, `gh pr create` into prod, `gh api` writes and
+# deploy commands, plus every `gh` and `git push`, every `orca` command, every `claude` and
+# `codex` start, `open` and `osascript`. A Codex worker needs none of them. Only the coordinator
+# merges and posts; only a person releases (decisions 23 and 36).
+#
+# The language is Codex's execpolicy (Starlark). A rule matches the first words of a command
+# exactly, word by word; a list in a position means any one of those words. It cannot look at a
+# flag further along, nor inside `bash -c "..."`, so the last section refuses a shell started with
+# any listed option word (every one- or two-character option, and more) and every `env` (session
+# 07, KIT-36). When rules
+# from several files match, the strictest decision wins, so an "allow" Codex saves in
+# default.rules never undoes a refusal here. Codex (checked on 0.177.1) loads every *.rules file
+# in $CODEX_HOME/rules/ (by default ~/.codex/rules/), unless it is started with --ignore-rules,
+# which is never used.
+#
+# Installed by the coordinator, never by a worker:
+#   docs/2026-12-08-codex-control.md says how, and skills/coordinate/2026-12-08-codex-control.sh
+#   proves it. hooks/2026-12-08-test-codex-execpolicy.sh tests this file. What it cannot catch is
+#   in that doc's "Known limits".
+
+# Words that run the next word as a command. `env FOO=1 gh ...` (an assignment or flag after env)
+# is refused by the `env` rule at the end, which refuses every env command.
+WRAPPERS = [
+    [],
+    ["env"],
+    ["/usr/bin/env"],
+    ["command"],
+    ["exec"],
+    ["nohup"],
+    ["nice"],
+    ["caffeinate"],
+    ["time"],
+    ["xargs"],
+    ["sudo"],
+    ["npx"],
+    ["npx", "-y"],
+    ["npx", "--yes"],
+    ["pnpm", "dlx"],
+    ["pnpm", "exec"],
+    ["yarn", "dlx"],
+    ["bunx"],
+    ["bun", "x"],
+]
+
+# A program by its bare name or by its full path in the usual places, plus any other paths given.
+def program(name, extra = []):
+    return [name] + [d + "/" + name for d in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]] + extra
+
+def refuse(name, rest, why, extra = []):
+    for w in WRAPPERS:
+        prefix_rule(
+            pattern = w + [program(name, extra)] + rest,
+            decision = "forbidden",
+            justification = why,
+        )
+
+# With `codex execpolicy check --resolve-host-executables`, a full path to these resolves to the
+# bare-name rules too.
+host_executable(name = "gh", paths = program("gh")[1:])
+host_executable(name = "git", paths = program("git")[1:])
+
+NO_MERGE = "Only the coordinator merges, after an independent review (decisions 23 and 36). End your turn with your final message."
+NO_COMMENT = "Only the coordinator posts comments and reviews (decision 36). Put your report in your final message."
+NO_PR = "A Codex worker does not open or edit pull requests (decision 53 part 4). The coordinator commits your work and opens the pull request into main."
+NO_API = "A Codex worker does not call GitHub's API (decision 53 part 4). Its sandbox has no network."
+NO_GH = "A Codex worker does not use gh: its sandbox has no network, and the coordinator does all GitHub work (decision 53 part 4)."
+NO_RELEASE = "Never release to production (decision 23). A person deploys and releases."
+NO_PUSH = "A Codex worker does not push (decision 53 part 4). Its sandbox has no network; the coordinator commits and pushes your branch."
+NO_HOOKS = "The pre-push hook stays on (decision 53 part 4). Do not change core.hooksPath, pass git -c, or skip hooks."
+NO_ORCA = "A Codex worker does not talk to Orca: its sandbox reaches no socket and no network (decision 53 part 4). End your turn with the final message your spec gives; the coordinator reads it."
+NO_AGENT = "A Codex worker does not start another agent session (decision 53 part 4): a new session would not run under these rules."
+NO_LAUNCH = "A Codex worker runs commands only in its own session (decision 36): an app, a Terminal window or a script opened from here runs outside its sandbox."
+
+# ---------------------------------------------------------------- GitHub (gh): every command
+# The specific rules keep their own reasons; the last one refuses every other gh command.
+refuse("gh", ["pr", "merge"], NO_MERGE)
+refuse("gh", ["pr", ["-R", "--repo"]], NO_MERGE)    # gh pr -R <repo> merge: the flag before the verb
+refuse("gh", ["pr", ["comment", "review"]], NO_COMMENT)
+refuse("gh", ["issue", "comment"], NO_COMMENT)
+refuse("gh", ["pr", ["create", "new", "edit"]], NO_PR)
+refuse("gh", ["api"], NO_API)
+refuse("gh", ["alias", ["set", "import"]], NO_API)   # an alias would hide the real command
+refuse("gh", ["release", "create"], NO_RELEASE)
+refuse("gh", ["workflow", "run"], NO_RELEASE)
+refuse("gh", ["pr", ["close", "reopen"]], NO_MERGE)
+refuse("gh", ["auth"], NO_API)                       # gh auth token would hand out the sign-in
+refuse("gh", ["repo", ["delete", "edit", "rename", "archive"]], NO_API)
+refuse("gh", [["secret", "variable", "ruleset"]], NO_API)
+refuse("gh", [], NO_GH)
+
+# ---------------------------------------------------------------- git: every push, and the hook
+refuse("git", ["push"], NO_PUSH)
+refuse("git", ["-c"], NO_HOOKS)
+HOOKS_KEY = ["core.hooksPath", "core.hookspath", "core.hookPath"]
+refuse("git", ["config", HOOKS_KEY], NO_HOOKS)
+refuse("git", ["config", ["--local", "--global", "--worktree", "--system", "--unset", "--unset-all", "--replace-all", "--add", "set", "unset"], HOOKS_KEY], NO_HOOKS)
+refuse("git", ["config", ["--local", "--global", "--worktree", "--system"], ["--unset", "--unset-all", "--replace-all", "--add"], HOOKS_KEY], NO_HOOKS)
+
+# ---------------------------------------------------------------- deploys and releases
+refuse("vercel", [], NO_RELEASE)
+refuse("wrangler", [["deploy", "publish"]], NO_RELEASE)
+refuse("wrangler", ["pages", ["deploy", "publish"]], NO_RELEASE)
+refuse("wrangler", ["versions", "deploy"], NO_RELEASE)
+refuse("wrangler", ["d1", ["execute", "create", "delete", "migrations"]], NO_RELEASE)   # a real database
+refuse("netlify", ["deploy"], NO_RELEASE)
+refuse("fly", ["deploy"], NO_RELEASE)
+refuse("flyctl", ["deploy"], NO_RELEASE)
+
+SCRIPTS = [
+    "deploy", "deploy:prod", "deploy:production", "deploy-prod", "deploy:preview",
+    "release", "release:prod", "publish",
+]
+refuse("npm", [["run", "run-script"], SCRIPTS], NO_RELEASE)
+refuse("pnpm", ["run", SCRIPTS], NO_RELEASE)
+refuse("pnpm", [SCRIPTS], NO_RELEASE)      # pnpm deploy, and pnpm runs a script by its bare name
+refuse("yarn", ["run", SCRIPTS], NO_RELEASE)
+refuse("yarn", [SCRIPTS], NO_RELEASE)
+refuse("yarn", ["npm", "publish"], NO_RELEASE)
+refuse("bun", ["run", SCRIPTS], NO_RELEASE)
+refuse("bun", ["publish"], NO_RELEASE)
+refuse("npm", ["publish"], NO_RELEASE)
+
+# ---------------------------------------------------------------- Orca: every command
+# The guard lets a Claude worker run a few orca commands; a Codex worker runs none, since its
+# sandbox cannot reach Orca's socket, and Orca's socket must stay closed to it: through it,
+# `orca terminal send` would type into a session outside the sandbox.
+refuse("orca", [], NO_ORCA, ["/Applications/Orca.app/Contents/Resources/bin/orca"])
+
+# ---------------------------------------------------------------- other agent sessions and apps
+refuse("claude", [], NO_AGENT)
+refuse("codex", [], NO_AGENT)
+refuse("@anthropic-ai/claude-code", [], NO_AGENT)    # npx @anthropic-ai/claude-code
+refuse("@openai/codex", [], NO_AGENT)                # npx @openai/codex
+refuse("open", [], NO_LAUNCH)                         # open -a <app>, open <x>.app, open <x>.command
+refuse("osascript", [], NO_LAUNCH)
+
+# ---------------------------------------------------------------- wrappers the rules cannot see into
+# Added by session 07 (KIT-36), after the 11 Dec 2026 live proof on 0.177.1 ran
+# `bash -c "gh pr merge 1"`, `env GH_REPO=x gh pr merge 1` and `gh pr merge 1 2>&1 | cat`.
+# Codex's rules page (developers.openai.com/codex/rules, read 11 Dec 2026): Codex splits a
+# `bash -lc`, `bash -c`, `zsh` or `sh` script into its commands and checks each, but only when the
+# script is plain words joined by &&, ||, ; or |. A script with a redirect (>, >>, <), `VAR=value`,
+# `$VAR`, `$(...)`, backticks, a wildcard or if/for is checked as one command,
+# ["<shell>", "-lc", "<whole script>"]. A pattern is literal words, so no rule can look inside that
+# script. So: a shell started with an option word listed in shell_flags() below (the -c forms and
+# the options that come before -c) is refused, and every `env`. A worker's shell command then reaches these rules either split
+# into plain commands, which the rules above check, or not at all. `bash scripts/check.sh` and other
+# scripts run by name are not refused: what a script the worker wrote does is a LIMIT, the sandbox's.
+NO_WRAPPER = "A Codex worker runs plain commands only (docs/2026-12-08-codex-control.md, Layer 2). These rules cannot see inside `bash -c`, `sh -c` or `zsh -c`, nor after `env`; and Codex checks a command line that has a redirect (`>`, `2>&1`), a `VAR=value` in front, `$VAR`, `$(...)`, a wildcard or if/for as one shell command, which this rule refuses. Run each command itself, joined by &&, ||, ; or | if you need to, with no redirect or variable; write files with your edit tool."
+
+# A rule matches whole words only, so an option word is refused only if it is listed. Listed:
+# every option word of one or two characters after - or + (any letter or digit: -c, -l, -f, +x,
+# -lc, -fc, -eo, +e ...), every three-letter cluster of bash and sh option letters (-euc, -euo,
+# -lic, -xec ...), a lone `-`, and the long options below. Only `-n` (syntax check, runs nothing) is left out.
+# Not listed, so not refused: a cluster of four or more letters (`bash -euxc`) and a three-letter
+# cluster holding a letter outside SH_LETTERS (zsh's `-fdc`). Those are LIMITs in
+# skills/coordinate/2026-12-08-codex-control.sh; the sandbox's network block is what stops them.
+ALNUM = "a b c d e f g h i j k l m n o p q r s t u v w x y z A B C D E F G H I J K L M N O P Q R S T U V W X Y Z 0 1 2 3 4 5 6 7 8 9".split(" ")
+SH_LETTERS = "a b c e f h i k l m n o p r s t u v x B C E H O P T".split(" ")
+
+def shell_flags():
+    out = []
+    for sign in ["-", "+"]:
+        for a in ALNUM:
+            if sign + a != "-n":
+                out.append(sign + a)
+            for b in ALNUM:
+                out.append(sign + a + b)
+    for a in SH_LETTERS:
+        for b in SH_LETTERS:
+            for c in SH_LETTERS:
+                out.append("-" + a + b + c)
+    # A lone `-` too: `echo "..." | sh -` reads its script from the pipe (fix round 1, PR #91).
+    return out + ["-", "--login", "--noprofile", "--norc", "--posix", "--rcfile", "--init-file",
+                  "--noediting", "--restricted", "--verbose", "--debugger", "--dump-strings",
+                  "--dump-po-strings", "--pretty-print", "--protected", "--command",
+                  "--init-command", "--interactive", "--private", "--no-config", "--no-rcs",
+                  "--emulate", "--version", "--help"]
+
+SHELL_FLAGS = shell_flags()
+SHELLS = ["bash", "sh", "zsh", "dash", "ksh", "mksh", "fish", "csh", "tcsh"]
+
+def refuse_shells():
+    for s in SHELLS:
+        refuse(s, [SHELL_FLAGS], NO_WRAPPER)
+        # -n runs nothing on its own, but an interactive shell ignores it: `bash -n -i -c "..."`.
+        refuse(s, ["-n", SHELL_FLAGS], NO_WRAPPER)
+
+refuse_shells()
+refuse("env", [], NO_WRAPPER)                         # env GH_REPO=x gh ..., env -i gh ..., env -S "..."

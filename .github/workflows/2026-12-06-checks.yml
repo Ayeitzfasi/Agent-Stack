@@ -1,0 +1,325 @@
+# Checks on every pull request into main or prod, and on every push to main (plan tasks "Add
+# independent reviewers and automated checks" and "Test the whole kit in CI, and test main
+# after every merge"; decisions 12, 21 and 23).
+#
+# What it runs: a syntax check of the hook scripts, a parse of the JSON files, a check that the
+# plugin pins no version, the share scan (no secret, and no personal detail in a kit file, in the
+# lines the change adds; KIT-141), every kit test script it finds by pattern (hooks/*-test-*.sh,
+# skills/*-test-*.sh, skills/*/*-test-*.sh, templates/*-test-*.sh), and claude plugin validate.
+# The run on main shows whether main itself is green after a merge. The coordinator's round reads
+# the newest run on main, and each failed test's "TEST FAILED: <path>" line in its log.
+#
+# Read only: this workflow cannot write to the repo, a pull request or a release.
+# Workflow changes follow the same green CI and merge-check steps (decision 115).
+# The owner handles changes that merge-check flags.
+#
+# Jobs (session 141): "static" runs the quick checks; "tests" runs the test scripts in shards at
+# the same time, on standard Linux runners, which cost nothing on a public repo; and "checks"
+# waits for all of them and fails if any did not pass, so a pull request still shows one "checks"
+# result. One job running every test script took 11 to 14 minutes. The guard test alone took
+# about 5, so session 143 split it in two halves (GUARD_TEST_PART), each in a shard of its own.
+
+name: Checks
+
+on:
+  pull_request:
+    branches: [main, prod]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+# A pull request's newer push cancels its older run. A push to main has no pull request number,
+# so its group is its commit, and a run on main is never cancelled.
+concurrency:
+  group: checks-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('push-{0}', github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    # These steps took under 15 seconds together on 13 Dec 2026, with the pinned Claude Code
+    # install about 5 of them. 4 minutes leaves room for a slow npm registry.
+    timeout-minutes: 4
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The whole history, so the share scan can diff a push to main from the commit before it.
+          fetch-depth: 0
+
+      - name: Scan the change for a secret or a personal detail
+        # Reads only the lines the change adds (KIT-141). A pull request's checkout is its merge
+        # with the base, so HEAD^1 is the base. A push to main is diffed from the commit before
+        # it, or from HEAD^1 when that commit is missing (first import with an empty parent). The refs come in through
+        # env, never pasted into the script.
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -eu
+          base=$(git rev-parse HEAD^1)
+          if [ "$EVENT_NAME" = push ] && [ -n "$PUSH_BEFORE" ] && git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
+            base="$PUSH_BEFORE"
+          fi
+          python3 -I skills/coordinate/2026-12-12-share-scan.py scan --base "$base" --head HEAD
+
+      - name: Check the syntax of the hook scripts
+        if: ${{ !cancelled() }}
+        run: |
+          set -eu
+          shopt -s nullglob
+          scripts=(hooks/*.sh)
+          [ "${#scripts[@]}" -gt 0 ] || { echo "No hooks/*.sh found. Expected at least the guard."; exit 1; }
+          for f in "${scripts[@]}"; do
+            bash -n "$f"
+            echo "bash -n ok: $f"
+          done
+          sh -n hooks/pre-push
+          echo "sh -n ok: hooks/pre-push"
+
+      - name: Check that the JSON files parse
+        if: ${{ !cancelled() }}
+        run: |
+          set -eu
+          shopt -s nullglob
+          files=(.claude-plugin/*.json hooks/hooks.json)
+          [ "${#files[@]}" -ge 3 ] || { echo "Expected .claude-plugin/plugin.json, .claude-plugin/marketplace.json and hooks/hooks.json."; exit 1; }
+          for f in "${files[@]}"; do
+            jq empty "$f"
+            echo "jq empty ok: $f"
+          done
+
+      - name: Check that the plugin pins no version
+        if: ${{ !cancelled() }}
+        # Claude Code takes a plugin's version from plugin.json, then from the marketplace
+        # entry, then from the commit. A fixed version keeps every Mac on its cached copy until
+        # the string changes, so "claude plugin update" misses merged changes. Leave it out of
+        # both files and every merged commit is a new version.
+        run: |
+          set -eu
+          if jq -e 'has("version")' .claude-plugin/plugin.json >/dev/null; then
+            echo "::error file=.claude-plugin/plugin.json::plugin.json must not set \"version\". A fixed version stops 'claude plugin update' from picking up merged changes. Remove it."
+            exit 1
+          fi
+          if jq -e '[.plugins[] | has("version")] | any' .claude-plugin/marketplace.json >/dev/null; then
+            echo "::error file=.claude-plugin/marketplace.json::A plugin entry in marketplace.json must not set \"version\". A fixed version stops 'claude plugin update' from picking up merged changes. Remove it."
+            exit 1
+          fi
+          echo "No version in plugin.json or in a marketplace entry: Claude Code uses the commit."
+
+      - name: Install Claude Code (pinned)
+        if: ${{ !cancelled() }}
+        run: |
+          set -eu
+          npm install --prefix "$RUNNER_TEMP/claude-code" --no-audit --no-fund @anthropic-ai/claude-code@2.1.337
+          echo "$RUNNER_TEMP/claude-code/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Validate the plugin
+        if: ${{ !cancelled() }}
+        # Runs with an empty home folder and no sign-in. It exits 1 on an error and 0 on
+        # warnings. It does not use --strict, because Claude Code warns that CLAUDE.md at
+        # the plugin root is not loaded as context, which is expected in this repo.
+        env:
+          DISABLE_AUTOUPDATER: "1"
+        run: |
+          set -eu
+          claude --version
+          HOME="$(mktemp -d)" claude plugin validate .
+
+  tests:
+    name: tests (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    # Each shard's timeout is about twice its measured time: the slowest of four runs on main on
+    # 13 Dec 2026 (49081814636, 49082515300, 49082666126, 49084821048), rounded up to a minute.
+    # The guard test took 311 s then, in one shard. coordinate: 185 s. review-pr: 183 s. rest:
+    # 197 s, and new test scripts land there, so it gets a minute more. Session 143 split the
+    # guard test in two halves; their timeouts are about twice their times on its pull request's
+    # run (49092661042): guard-1 164 s, guard-2 152 s.
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      # Every shard runs to the end, so one run shows every failing script.
+      fail-fast: false
+      matrix:
+        include:
+          - shard: guard-1
+            timeout: 6
+          - shard: guard-2
+            timeout: 6
+          - shard: coordinate
+            timeout: 7
+          - shard: review-pr
+            timeout: 7
+          - shard: rest
+            timeout: 8
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The whole history, as the static job has it, so a test that reads this repo's
+          # history sees the same checkout it always did.
+          fetch-depth: 0
+
+      - name: Run every kit test script
+        # Finds the test scripts by pattern, so a new one is picked up with no change here. It
+        # fails if it finds fewer than the eleven there were when this step was written. Each
+        # shard runs the scripts SHARD_MAP gives it; the "rest" shard runs every script found that
+        # the map does not name, so a new script runs there until the map gives it a shard. It
+        # fails if the map names a script that is not found, or a shard the matrix does not have,
+        # so no named script is left without a shard that runs it. It runs each with bash, keeps
+        # going after a failure, prints "TEST FAILED: <path>" for each one that exits non-zero
+        # (the coordinator's round reads that exact text, in every shard's log), and fails at
+        # the end.
+        # The map is balanced by each script's time on the runs named above the job's timeout;
+        # move a line to another shard when one grows. The rest shard took 197 s then.
+        # The guard test alone can be split (session 143): a map line may end with a part, k/n,
+        # and the shard runs that script with GUARD_TEST_PART=k/n. Its parts must be 1/n to n/n,
+        # each on one line, so every case runs in exactly one shard; the test itself checks that
+        # its parts add up to the whole run.
+        # Only the last guard shard reads the current PR or verifies the pushed commit.
+        # The comment verdicts use deterministic fixtures on both event types.
+        env:
+          GUARD_GH_TOKEN: ${{ github.token }}
+          GUARD_PR: ${{ github.event.pull_request.number }}
+          SHARD: ${{ matrix.shard }}
+          SHARD_COUNT: ${{ strategy.job-total }}
+          # One line per script: the shard, the script's path, and for the guard test its part.
+          SHARD_MAP: |
+            guard-1 hooks/2026-12-06-test-guard.sh 1/2
+            guard-2 hooks/2026-12-06-test-guard.sh 2/2
+            coordinate skills/coordinate/2026-12-06-test-coordinate.sh
+            coordinate skills/watch-workers/2026-12-06-test-watch-workers.sh
+            coordinate templates/2026-12-12-test-template-setup.sh
+            coordinate skills/setup-mac/2026-12-14-test-bots.sh
+            review-pr skills/coordinate/2026-12-07-test-review-pr.sh
+            review-pr skills/coordinate/2026-12-11-test-codex-handoff.sh
+            review-pr skills/zeroe-ledger/2026-12-06-test-zeroe-ledger.sh
+        run: |
+          # The step's shell starts with -e. Turn it off, so one failed test does not stop the rest.
+          set +e -u
+          shopt -s nullglob
+          [ -x /usr/bin/jq ] || { echo "/usr/bin/jq is missing on this runner. The guard needs it."; exit 1; }
+          tests=(hooks/*-test-*.sh skills/*-test-*.sh skills/*/*-test-*.sh templates/*-test-*.sh)
+          echo "Found ${#tests[@]} test scripts."
+          if [ "${#tests[@]}" -lt 11 ]; then
+            echo "::error::Found ${#tests[@]} test scripts, expected at least 11. A pattern or a folder has changed."
+            exit 1
+          fi
+          # in_list <word> <list...>: true when the word is one of the list.
+          in_list() { local w=$1 x; shift; for x in "$@"; do [ "$x" = "$w" ] && return 0; done; return 1; }
+          guard=hooks/2026-12-06-test-guard.sh
+          # mine_part holds the part of each script in mine, or nothing for the whole script.
+          # whole: scripts named without a part. parts: the guard test's parts.
+          mine=() mine_part=() named=() whole=() parts=() shards=()
+          while read -r s p part extra; do
+            [ -n "${s-}" ] || continue
+            if [ -z "${p-}" ] || [ -n "${extra-}" ] || [ "$s" = rest ]; then
+              echo "::error::SHARD_MAP line '$s ${p-} ${part-} ${extra-}' is not '<shard> <script> [<part>]' with a shard other than rest."
+              exit 1
+            fi
+            if ! in_list "$p" "${tests[@]}"; then
+              echo "::error::SHARD_MAP names $p, which the patterns do not find. Take its line out of SHARD_MAP, or fix the path."
+              exit 1
+            fi
+            if [ -n "${part-}" ]; then
+              if [ "$p" != "$guard" ] || ! [[ $part =~ ^[1-9][0-9]*/[1-9][0-9]*$ ]] || [ "${part%/*}" -gt "${part#*/}" ]; then
+                echo "::error::SHARD_MAP line '$s $p $part': only $guard takes a part, written k/n with k from 1 to n."
+                exit 1
+              fi
+              if in_list "$p" ${whole[@]+"${whole[@]}"} || in_list "$part" ${parts[@]+"${parts[@]}"}; then
+                echo "::error::SHARD_MAP names $p $part twice, or names $p both whole and in parts. Give each part one shard."
+                exit 1
+              fi
+              parts+=("$part")
+            elif in_list "$p" ${named[@]+"${named[@]}"}; then
+              echo "::error::SHARD_MAP names $p twice. Give it one shard."
+              exit 1
+            else
+              whole+=("$p")
+            fi
+            in_list "$p" ${named[@]+"${named[@]}"} || named+=("$p")
+            in_list "$s" ${shards[@]+"${shards[@]}"} || shards+=("$s")
+            if [ "$s" = "$SHARD" ]; then mine+=("$p"); mine_part+=("${part-}"); fi
+          done <<< "$SHARD_MAP"
+          # A split guard test needs every part from 1/n to n/n, each once, so every case runs.
+          if [ "${#parts[@]}" -gt 0 ]; then
+            n=${parts[0]#*/}
+            ok=1
+            [ "${#parts[@]}" -eq "$n" ] || ok=0
+            for ((k = 1; k <= n; k++)); do in_list "$k/$n" "${parts[@]}" || ok=0; done
+            if [ "$ok" -ne 1 ]; then
+              echo "::error::SHARD_MAP gives $guard the parts ${parts[*]}. It needs 1/$n to $n/$n, each once, so every case runs."
+              exit 1
+            fi
+          fi
+          # The matrix must have exactly the map's shards and rest, so every named script runs.
+          if [ "$SHARD" != rest ] && ! in_list "$SHARD" ${shards[@]+"${shards[@]}"}; then
+            echo "::error::Shard $SHARD is in the matrix but not in SHARD_MAP, and it is not rest."
+            exit 1
+          fi
+          if [ "$SHARD_COUNT" -ne $(( ${#shards[@]} + 1 )) ]; then
+            echo "::error::The matrix has $SHARD_COUNT shards; SHARD_MAP names ${#shards[@]} and rest makes $(( ${#shards[@]} + 1 )). Make them match."
+            exit 1
+          fi
+          if [ "$SHARD" = rest ]; then
+            for t in "${tests[@]}"; do in_list "$t" ${named[@]+"${named[@]}"} || mine+=("$t"); done
+          fi
+          echo "Shard $SHARD runs ${#mine[@]} of the ${#tests[@]} test scripts."
+          failed=0
+          for ((i = 0; i < ${#mine[@]}; i++)); do
+            t=${mine[$i]} tp=${mine_part[$i]-}
+            echo "::group::$t${tp:+ (part $tp)}"
+            start=$SECONDS
+            if [ "$t" = "$guard" ]; then
+              # An empty GUARD_TEST_PART runs every case.
+              GH_TOKEN="$GUARD_GH_TOKEN" REQUIRE_LIVE=1 GUARD_TEST_PART="$tp" env -u GUARD_GH_TOKEN bash "$t"; rc=$?
+            else
+              env -u GUARD_GH_TOKEN bash "$t"; rc=$?
+            fi
+            echo "::endgroup::"
+            if [ "$rc" -ne 0 ]; then
+              echo "TEST FAILED: $t"
+              echo "(exit $rc after $((SECONDS - start))s${tp:+, part $tp})"
+              failed=$((failed + 1))
+            else
+              echo "passed in $((SECONDS - start))s: $t${tp:+ (part $tp)}"
+            fi
+          done
+          if [ "$failed" -gt 0 ]; then
+            echo "::error::$failed of ${#mine[@]} test scripts in shard $SHARD failed. Look for the TEST FAILED lines above."
+            exit 1
+          fi
+          echo "All ${#mine[@]} test scripts in shard $SHARD passed."
+
+  checks:
+    # The one result a pull request shows, as the single job of this name did before session 141.
+    # It runs unless the whole run was cancelled, and fails unless every job it waits for passed:
+    # a failed, timed-out, cancelled or skipped shard fails it.
+    needs: [static, tests]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check that every job passed
+        env:
+          STATIC_RESULT: ${{ needs.static.result }}
+          TESTS_RESULT: ${{ needs.tests.result }}
+        run: |
+          set -eu
+          echo "static: $STATIC_RESULT"
+          echo "tests (every shard): $TESTS_RESULT"
+          if [ "$STATIC_RESULT" != success ] || [ "$TESTS_RESULT" != success ]; then
+            echo "::error::A job did not pass: static $STATIC_RESULT, tests $TESTS_RESULT. Its own log says why."
+            exit 1
+          fi
+          echo "Every job passed."

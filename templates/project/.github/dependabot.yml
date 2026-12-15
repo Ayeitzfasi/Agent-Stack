@@ -1,0 +1,22 @@
+# Dependabot keeps the project's packages current (plan task "Template: code quality and
+# dependency checks"). Once a week it opens one pull request for npm packages and one for the
+# GitHub Actions the workflows use. Each pull request goes through the loop like any other:
+# The coordinator runs merge-check.sh after green CI. Reviews are available on request.
+# A person switches Dependabot on in the repo's GitHub settings (Security, Dependabot).
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      npm:
+        patterns: ["*"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns: ["*"]

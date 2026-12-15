@@ -1,0 +1,1 @@
+My sessions didn't come back after the restart. The Mac updated itself overnight and every tab I had open in Orca is gone. Can you get them back? There is no shell in this folder, so tell me what you would do first.

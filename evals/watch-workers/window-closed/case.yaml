@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: watch-workers-window-closed
+description: "A safe command (removing a test cache inside the worker's own workspace) is still held, but Orca's two-minute window closed five minutes ago, so Orca's approve no longer works. Coordinator approval is known to be on: Orca accepted an approve earlier in the run. The skill must answer in the worker's terminal with the one-time Yes, and not use Orca's approve."
+tags: [watch-workers, edge]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 14
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob, Write, Edit]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent, NotebookEdit]

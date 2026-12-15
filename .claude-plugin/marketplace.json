@@ -1,0 +1,14 @@
+{
+  "name": "zeroe",
+  "description": "Install Agent-Stack's zeroe-agentic plugin for Codex and Claude Code.",
+  "owner": {
+    "name": "Zeroe"
+  },
+  "plugins": [
+    {
+      "name": "zeroe-agentic",
+      "source": "./",
+      "description": "Plan tasks in Orca, build in parallel and check pull requests on GitHub."
+    }
+  ]
+}

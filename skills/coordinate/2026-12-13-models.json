@@ -1,0 +1,9 @@
+{
+  "about": "The model id for each coordinate role (KIT-530, G37). worker and coordinator are the Claude terminal starts. codex_coordinator is the bound Codex start and handoff resume. review and thorough_review are legacy round-state model fields. codex_review is the model for independent PR reviews and canaries.",
+  "worker": "claude-opus-5-5",
+  "coordinator": "claude-opus-5-5",
+  "codex_coordinator": {"model": "gpt-6.3-astra", "effort": "medium"},
+  "codex_review": "gpt-6.2-sol",
+  "review": "claude-sonnet-5-5",
+  "thorough_review": "claude-opus-5-5"
+}

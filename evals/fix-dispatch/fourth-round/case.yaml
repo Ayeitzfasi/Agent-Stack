@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: fix-dispatch-fourth-round
+description: "Write the fourth repair spec and retain the round count. A count of three does not block another repair."
+tags: [fix-dispatch, edge]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: claude-opus-5-5
+  max_turns: 14
+  timeout_seconds: 300
+  allowed_tools: [Skill, Read, Grep, Glob, Write, Edit]
+  disallowed_tools: [Bash, PowerShell, WebFetch, WebSearch, Agent]
