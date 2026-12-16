@@ -30,9 +30,10 @@ The five suite totals went from 412 to 493 passing checks. Round 1 reran the two
 - `bash skills/2026-12-12-test-skill-options.sh` — `skill options: 102 passed, 0 failed` → `skill options: 102 passed, 0 failed`
 - `bash skills/setup-mac/2026-12-14-test-bots.sh` — `bots: 65 passed, 0 failed` → `bots: 65 passed, 0 failed`
 - Round 1 began at `d0d0848` with `All 103 checks are right.` and `setup-mac: 147 passed, 0 failed`. Running the expanded hook suite on that code ended with `21 of 123 checks are wrong.` The revised hook and setup suites passed 270/270. Only temporary scripts and settings were used.
+- CI on `42e7023` reported `1 of 123 checks are wrong.` Python warned on stderr about a positional `maxsplit`. The hook now passes it by name and retains the empty-stderr assertion.
 - New regressions against the old implementation failed for missing Codex support, prefixed jscpd output, declined preferences, hook grouping and changed paths, the public author warning and offline preview. With current kits, the old preview exited 1 at the bot listing.
 - `python3 -I skills/coordinate/2026-12-12-share-scan.py scan --base origin/main --head HEAD` and the same scan with a private `--words` file outside Git passed 2/2. Both ended with `share-scan: no secret and no personal detail in the lines origin/main...HEAD adds.`
-- `npx jscpd@5.4.3 --no-tips --reporters ai .` ran offline from cache. Both scans exited 0 with 235 matches, 3.3%, no new copies. Last lines `time: 171.640ms` → `time: 134.295ms`.
+- `npx jscpd@5.4.3 --no-tips --reporters ai .` ran offline from cache. Both scans exited 0 with 235 matches, 3.3%, no new copies. Last lines `time: 171.640ms` → `time: 262.813ms`.
 - `git diff --check origin/main...HEAD` passed silently. Local guide link check ended with `43 local links verified`.
 - **not run** — `claude plugin eval . --case 'setup-mac-*' --runs 1 --ablation none --scaffold --allow-tools Write Edit --trust-plugin --no-publish`. The owner decided on 16 Dec 2026 to skip skill evaluations.
 - **not run** — live `setup-mac` and `setup-mac update --check`. The dispatch requires stubs, no installs and no real settings changes.

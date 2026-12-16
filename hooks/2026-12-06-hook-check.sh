@@ -309,7 +309,7 @@ def review_hosts(parts):
                         return None
                     hosts.add(match[1])
                 elif word in ("curl", "wget"):
-                    request = re.split(r"[;|)]|\s+\d*>", tail, 1)[0]
+                    request = re.split(r"[;|)]|\s+\d*>", tail, maxsplit=1)[0]
                     if not local_command(word + request, explain=True):
                         return None
                 else:
