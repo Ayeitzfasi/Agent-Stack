@@ -406,6 +406,9 @@ fi
 
 # ================================================================ the checks
 
+# The public entry point lacks the dated pattern used for CI discovery.
+bash "$HERE/test-home-chat-loop.sh" || exit 1
+
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/zeroe-coordinate-test.XXXXXX") || exit 1
 trap 'rm -rf "$TMP"' EXIT
 TMP=$(cd "$TMP" && pwd -P)   # no double slash from a TMPDIR ending in /

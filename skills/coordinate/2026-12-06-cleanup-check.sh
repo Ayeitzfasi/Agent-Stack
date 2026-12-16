@@ -53,10 +53,19 @@ head=$(safe_git -C "$ws" rev-parse HEAD 2>/dev/null) || fail "git could not read
 printf '%s' "$head" | LC_ALL=C grep -Eqx '[0-9a-f]{40}' || fail "git gave an odd commit for the workspace: $head"
 echo "head $head"
 
-view=$(gh pr view "$pr" --json state,baseRefName,headRefOid 2>/dev/null) || fail "gh could not read $pr"
+view=$(gh pr view "$pr" --json state,baseRefName,headRefOid,headRefName,isCrossRepository,url 2>/dev/null) || fail "gh could not read $pr"
 IFS=$'\t' read -r prstate base prhead <<<"$("$JQ" -r '[.state, .baseRefName, .headRefOid] | @tsv' <<<"$view" 2>/dev/null)"
 [ -n "$prstate" ] && [ -n "$prhead" ] || fail "could not read the state and head of $pr"
 if [ "$prstate" = MERGED ] && [ "$base" = main ] && [ "$prhead" = "$head" ]; then in_main=yes; else in_main=no; fi
+if "$JQ" -e '.home != null' <<<"$state" >/dev/null; then
+  branch=$("$JQ" -r --arg d "$dispatch" '.workers[$d].branch // empty' <<<"$state")
+  repo=$("$JQ" -r '.repo_path' <<<"$state")
+  [ -f "$ws/.git" ] && [ -n "$branch" ] || fail "expected a linked worktree"
+  [ "$(safe_git -C "$ws" symbolic-ref --short HEAD)" = "$branch" ] || fail "worker branch changed"
+  [ "$(safe_git -C "$ws" rev-parse --path-format=absolute --git-common-dir)" = "$repo/.git" ] || fail "worker repo changed"
+  "$JQ" -e --arg b "$branch" --arg url "$pr" '.headRefName == $b and .url == $url and .isCrossRepository == false' \
+    <<<"$view" >/dev/null || fail "wrong pull request or branch"
+fi
 echo "in main: $in_main"
 
 changes=$(safe_git -C "$ws" status --porcelain --ignore-submodules=all 2>/dev/null) || fail "git status failed in the workspace"
