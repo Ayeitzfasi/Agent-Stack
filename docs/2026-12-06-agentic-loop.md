@@ -131,7 +131,7 @@ Verify with `orca automations show <id>` and `orca automations runs --id <id>`. 
 
 A forward-deployed engineer (FDE) works on a project in one of two ways.
 
-- **Hands-on, the default.** The person opens a Claude Code or Codex session in the repo and prompts it. Nothing loops and nothing starts by itself. The kit's skills, hooks and reviewers still help, and the person decides when to open and merge a pull request.
+- **Hands-on, the default.** The person opens a Claude Code or Codex session in the repo and prompts it. Nothing loops and nothing starts by itself. The kit's skills, hooks and reviewers still help. With no coordinator run, the session opens and merges its own finished pull requests into `main` after checks pass, unless the owner says to wait or a core rule 8 exception applies.
 - **The loop.** It runs only on a project where someone has started it, with `/coordinate init <run id>` and manual or scheduled rounds. Workers build the queued tasks, and the coordinator checks CI and merges them, as this document describes. The loop never starts on its own.
 
 The loop has three switches, each said in plain words to the coordinator:

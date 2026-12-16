@@ -106,6 +106,7 @@ Use the original numbers when citing a rule. The [work queue](../KIT_OPEN_ITEMS.
 | 117 | Start Codex with --dangerously-bypass-approvals-and-sandbox and Claude with --dangerously-skip-permissions, including restarts. Keep hooks on and reviewers read-only. Only the owner answers trust and hook prompts. |
 | 118 | Share routing only. Workers report through coordinators. Only the orchestrator asks once on the project item, then resumes on reply. A separate bot requires an owner request plus strict isolation or separate client logins. |
 | 119 | Build to applicable security, QA and design standards. Include proof in the pull request. Reviews happen only on owner or coordinator request, including at release. |
+| 120 | The coordinator merge rules in 36 and 115 apply only to repos with a run. Without one, a hands-on session merges its own finished pull requests into main after green checks without asking again, subject to the owner's instructions and the exceptions in core rule 8. Other pull requests need the owner's request. Nothing changes for prod (23). |
 
 ## Replacement index
 

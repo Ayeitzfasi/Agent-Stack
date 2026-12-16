@@ -65,7 +65,7 @@ fi
 # One run per project (decision 52, G69): look across every run under the state folder for the one
 # whose state records this pull request's repo, not only the run that asked.
 if ! run_found=$(python3 -I "$STATE_PY" run-for "$url" 2>/dev/null) || [ -z "$run_found" ]; then
-  say owner "its repo is not one any coordinator run records (python3 -I $STATE_PY runs lists them), so it cannot be checked; set up the project's own run with /coordinate init"
+  say owner "its repo is not one any coordinator run records (python3 -I $STATE_PY runs lists them), so it cannot be checked; set up the project's own run with /coordinate init. This says nothing about a hands-on session, where core rule 8 applies."
 fi
 run_found=$(printf '%s' "$run_found" | LC_ALL=C tr -cs 'A-Za-z0-9_.-' ' ' | sed 's/ *$//; s/ /, /g')
 

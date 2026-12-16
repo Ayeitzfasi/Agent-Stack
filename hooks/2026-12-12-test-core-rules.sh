@@ -20,7 +20,7 @@ check "no marker: exit 0" '[ "$rc" = 0 ]'
 check "no marker: valid SessionStart JSON" '[ "$(/usr/bin/jq -r .hookSpecificOutput.hookEventName "$T/o.json")" = SessionStart ]'
 check "no marker: the core rules are there" 'ctx | grep -q "^5. If you don.t know, ask. Never guess. "'
 check "no marker: the /zeroe-start line is there" 'ctx | grep -q "suggest the person types /zeroe-start"'
-check "no marker: it is one line after the rules" '[ "$(ctx | wc -l | tr -d " ")" = 10 ]'
+check "no marker: it is one line after the rules" '[ "$(ctx | wc -l | tr -d " ")" = 11 ]'
 check "no marker: the hook wrote nothing in HOME" '[ -z "$(ls -A "$T/hm")" ]'
 
 # Marker present: the rules only.
@@ -47,7 +47,7 @@ Zeroe core rules (zeroe-agentic plugin):
 TEXT
 ctx | head -n 5 > "$T/got.txt"
 check "KIT-521: the title and rules 1 to 4 are word for word" 'cmp -s "$T/want.txt" "$T/got.txt"'
-check "KIT-521: seven rules, numbered 1 to 7 in order" '[ "$(ctx | grep -o "^[0-9]*\." | tr -d "\n")" = "1.2.3.4.5.6.7." ]'
+check "eight rules, numbered 1 to 8 in order" '[ "$(ctx | grep -o "^[0-9]*\." | tr -d "\n")" = "1.2.3.4.5.6.7.8." ]'
 # Rule 5 still asks and never guesses, and points to the loop rule.
 check "KIT-521: rule 5 still says ask and never guess" 'ctx | grep -q "^5. If you don.t know, ask. Never guess. In the loop, rule 7 says which questions you decide instead.$"'
 # Rule 6: a kit skill first; if none fits, carry on in the chat and say so.
@@ -63,6 +63,25 @@ done
 check "KIT-521: rule 7 asks for the person's steps" 'r7 | grep -q "Ask for those.$"'
 check "decision 115 keeps installed protections active" 'ctx | grep -Fq "Keep installed hooks, plugins and managed settings active."'
 check "decision 115 reserves sudo and outside writes" 'ctx | grep -Fq "Never use sudo, force-push or rewrite shared history." && ctx | grep -Fq "Get the owner'\''s approval for changes outside the repository or the run'\''s state folder."'
+
+# Check each safeguard on rule 8 itself. Rules 2 and 3 share some of its wording.
+ctx | grep '^8\. ' > "$T/rule8.txt"
+while IFS= read -r point; do
+  check "rule 8: $point" 'grep -Fq -- "$point" "$T/rule8.txt"'
+done <<'TEXT'
+In a repo with no coordinator run, a hands-on session merges its own finished pull requests into main without asking again.
+Merge a pull request you did not open only if the owner asks.
+If the owner says to wait or not to merge, wait.
+Before merging, check the current head. At least one GitHub check must succeed on it and every other check must succeed or be skipped.
+Use a merge commit with --match-head-commit <full sha>.
+The loop alone uses merge-check.sh. Do not run it here or treat "no run records this repo" as a refusal.
+Only a person merges changes to .github/workflows/ or to deploy or release scripts.
+If a push to main goes live, leave all merges in that repo to a person. Merging into main there is a release.
+You may open or refresh the one release pull request from main into prod.
+Only a person merges it. Never enable auto-merge, push to prod or deploy.
+Client repos stay read-only. This rule grants no write access.
+If the repo has a coordinator run, rule 2 applies and only the coordinator merges.
+TEXT
 
 # ZEROE_AGENTIC_DIR moves the marker's folder, as for every kit script.
 mkdir -p "$T/other"
