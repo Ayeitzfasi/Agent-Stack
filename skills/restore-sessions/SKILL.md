@@ -19,29 +19,20 @@ Run this after the Mac comes back. The person opens Orca, opens one terminal in 
 
 # One project after a restart
 
-Use the already bound project manager's Home chat. Keep every result local. From the project's main checkout, set `KIT` to the installed kit root, `RUN` and `REPO` to the expected run ID and full owner/repository, and `SESSION` to this chat's Orca session ID including its prefix. Use the trusted project record and the current chat, never a previous chat route or a matching title.
+Use the verified incumbent’s Home. Keep results private. From the agreed main checkout set `KIT` to the installed kit root and use the saved run ID, full owner/repository, bot name, local bot ID and Home chat ID. Follow [Home rounds](../coordinate/2026-12-17-home-chat.md) for authority and registration. Never forward a session handle or register again to recover.
 
-1. Verify the checkout and origin against the project's private record. Compare both current bindings with `RUN` and the full run record. A null coordinator handle alone proves nothing.
-
-```sh
-git rev-parse --show-toplevel
-git remote get-url origin
-orca orchestration run-current --environment local --json
-orca orchestration run-current --environment local --from "$SESSION" --json
-orca orchestration run-show --environment local --id "$RUN" --full --json
-orca bot item list --environment local --here --all --json
-```
-
-2. Confirm the project's expected bot name and ID against `result.botName` and `result.botId`. Take `HOME_CHAT` from the current items' `chat.id` and require `chat.kind` to be `home`. Set `BOT` and `BOT_ID` to the confirmed values. Compare item numbers, UIDs, statuses and dispatch links with the explicit list. Follow item cursors and worker `result.page.nextCursor` while `hasMore` is true by repeating the list command with `--cursor "$CURSOR"`. Stop on identity, pagination or binding errors.
+1. Confirm the current owner Home (`self=true`) with `orca bot chats --environment local --json`. Check the saved project ID and generation against GitHub and Orca. A null coordinator handle proves no vacancy. The helper uses the same verifier as Home heartbeat before and after reading the inventory. It requires the current chat’s own binding and reads only local Orca records for that route. It also checks other saved routes for conflicts.
+2. Run the read-only inventory. It follows item and worker cursors and holds on partial results or inconsistent identities. Keep all output on this Mac.
 
 ```sh
-orca bot item list --environment local --bot "$BOT" --chat "$HOME_CHAT" --all --json
-orca orchestration task-list --environment local --run "$RUN" --json
-orca orchestration worker-list --environment local --run "$RUN" --full --json
-python3 -I "$KIT/skills/restore-sessions/2026-12-17-recover-run.py" --run "$RUN" --repo "$REPO" --coordinator "$SESSION" --bot "$BOT" --bot-id "$BOT_ID" --chat "$HOME_CHAT"
+python3 -I "$KIT/skills/restore-sessions/2026-12-17-recover-run.py" --run "$RUN" --repo "$REPO" --coordinator "orca_session_id:$HOME_CHAT" --bot "$BOT" --bot-id "$BOT_ID" --chat "$HOME_CHAT"
 ```
 
 3. Compare each linked dispatch with its task, session, worktree and branch. Keep `paused_workers` on their planned items even if the state says running. Keep `deferred` failed attempts and their saved worktrees separate. Never infer a restart from `uncertain`, an unlinked item or missing activity. Honor all holds. This inventory never binds, launches, resumes, edits state or consumes mail. Only the verified incumbent continues through coordinate's normal mail handling.
+
+Run registration lives in State and Orca independently of SessionStart and SessionEnd. The Home bind records the project and generation. Home start saves intent before launch and records the verified receipt. For a pending start hold the queue and reconcile the original receipt through Home record. Never replay a launch. For cleanup follow Home rounds step f after confirming release and a fresh binding. The cleanup check compares the recorded linked worktree and clean branch with the merged PR head. Preserve work on any doubt. Inventory alone never permits removal.
+
+Without session hooks, Codex loses automatic start and end records, interruption detection from those records and injected startup guidance. Written rules still require an agent to load them. Existing or custom bot profiles need a separate parity check. Without Stop there is no end-of-turn duplicate warning. Run the local check and verify the CI scan on the actual head. An approval proves none of these events ran.
 
 For a legacy shared orchestrator route only, omit both bot flags and pass the independently verified project chat as `--chat`. It must match the saved `project_chat`. Never fall back to that route after a Home mismatch. Use the personal restore below separately.
 
