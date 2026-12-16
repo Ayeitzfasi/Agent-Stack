@@ -11,7 +11,7 @@ Upgrade one tool, check it, record it, and only then start on the next. Two upgr
 **For the Codex kit**, finish or close all Codex sessions across Orca accounts first. They share the plugin files and an update can lock out open sessions. Afterwards open one new session. If hooks changed, read them and choose **Trust all and continue** only if you trust every hook.
 
 1. **Upgrade the one tool.** How depends on the tool (see below).
-2. **Restart the sessions that use it.** Hooks and skills load when a session starts, so a running session keeps the old ones. The coordinator restarts as the handoff skill's "coordinator restart" mode says.
+2. **Refresh every open session.** After a kit update, run `/reload-plugins` in every open Claude Code session or restart each one. Until then each keeps its old plugin hooks. Restart if the reload does not apply or if startup instructions changed. For other tool updates, restart the sessions that use them. The coordinator follows the handoff skill's "coordinator restart" steps.
 3. **Check the installed hooks.** The current registrations are in `hooks/hooks.json`. The guard fixture tests cover rollback code. A canary run is optional on request, using the Codex runner in [coordinate tools](../skills/coordinate/2026-12-12-coordinate-tools.md).
 4. **Record the new version** in the decisions log (`docs/2026-12-06-decisions.md`), in the "Pinned versions" table: the tool, its version or commit, and the date. Through a pull request, like every change.
 
@@ -35,6 +35,16 @@ If verification fails, go back to the old version, record what failed as an open
 Use `setup-mac update --check` for both tools. The older kit-version check reads a Claude plugin folder named after a commit and can raise a kit-behind notice. It cannot verify a Codex folder named `local`. Follow [the coordinator procedure](../skills/coordinate/2026-12-12-coordinator-session.md#the-kit-update-after-a-merge) for that notice. The updater previews any move from main to prod and keeps local sources.
 
 ## What the Claude Code docs say
+
+Checked on 16 Dec 2026 in [Install and manage plugins](https://code.claude.com/docs/en/plugins/install), [Plugin commands reference](https://code.claude.com/docs/en/plugins/cli-reference), [Plugin loading reference](https://code.claude.com/docs/en/plugins/loading) and [Hooks reference](https://code.claude.com/docs/en/hooks#sessionstart).
+
+- **Marketplace removal.** Removing the last settings entry for a marketplace uninstalls every plugin installed from it and can delete saved options, secrets and data. Without `--scope`, `claude plugin marketplace remove` removes it from all scopes.
+- **Plugin reload.** A successful `/reload-plugins` loads the current plugin hooks for future events in that session. Check the summary for errors. Other sessions keep their hooks. The documented `SessionStart` events exclude reload, so restart to run the kit’s startup hooks again. Monitors also need a restart.
+
+**Observed on this Mac on 16 Dec 2026.** The docs do not describe these two incidents.
+
+- **Marketplace exception.** Normally use `setup-mac update`. When a repository with a different history replaced the old one at the same address, Claude Code refused `claude plugin marketplace update zeroe`. Check the affected plugins and get the owner's agreement first because recovery changes the Mac. Run `claude plugin marketplace remove zeroe`, add the approved source again with `claude plugin marketplace add <owner>/<repo>#<branch>`, then reinstall with `claude plugin install zeroe-agentic@zeroe`.
+- **Old hooks.** A session open since 11 Dec still ran a guard the installed kit no longer registered. After `/reload-plugins` in that session, commands the old guard would have refused ran normally.
 
 Checked on 13 Dec 2026, read from code.claude.com:
 

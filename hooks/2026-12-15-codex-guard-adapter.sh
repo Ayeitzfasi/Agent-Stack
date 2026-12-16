@@ -1,4 +1,7 @@
 #!/bin/bash
+# NOT REGISTERED. hooks/hooks.json does not load this retired adapter.
+# Only its test runs it in this repo. For current rules see CLAUDE.md and
+# docs/2026-12-06-decisions.md (decision 115).
 # Codex sends Bash for both shell tools. The shared guard already speaks its input and output protocol.
 set -o pipefail
 

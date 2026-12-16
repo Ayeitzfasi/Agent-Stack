@@ -1,14 +1,20 @@
 #!/bin/bash
+# NOT REGISTERED. hooks/hooks.json does not load this script. It checks no
+# commands automatically in sessions started on the current kit.
+# These rules are historical. See CLAUDE.md and docs/2026-12-06-decisions.md
+# (decision 115) for current rules. One caller remains outside tests and rollback:
+# post-review.sh asks whether this session may post a requested review's comment.
+#
 # Hard-rule guard for the zeroe-agentic plugin (decisions 21, 23 and 36).
 #
-# Claude Code runs this before a Bash command (and before the Skill tool) and sends the
-# hook input as JSON on stdin. To refuse, this script prints a PreToolUse "deny" with the
+# While registered, Claude Code ran this before Bash and the Skill tool and sent
+# the hook input as JSON on stdin. To refuse, this script prints a PreToolUse "deny" with the
 # rule and what to do instead, then exits 0. To allow, it exits 0 and prints nothing.
-# Any other exit (a crash, bad JSON, a timeout) is a failure, and hooks/hooks.json sets
-# onFailure "block", so a broken guard blocks the command instead of letting it through.
+# Any other exit (a crash, bad JSON, a timeout) was a failure. hooks/hooks.json set
+# onFailure to "block", so a broken guard blocked the command.
 #
-# hooks/hooks.json passes one word as an argument (push, merge ...). The guard ignores it. It only
-# makes each handler different, so Claude Code cannot drop one as a duplicate of another.
+# hooks/hooks.json passed one word per handler (push, merge ...). The guard ignored it.
+# It kept Claude Code from dropping a handler as a duplicate.
 #
 # Runs under Bash 3.2 (the one macOS ships) and uses /usr/bin/jq. Git, gh and Orca provide
 # lookups. The write checks resolve destinations with Python before comparing paths.
@@ -29,12 +35,12 @@
 # type into another one, or bind itself to a run. For every session, the guard reads the command
 # that 'orca terminal create', 'split' and 'send' would run, refuses addresses and GraphQL
 # queries hidden in a variable, and refuses commands that set, unset or strip ORCA_ variables or
-# the whole environment around claude, gh or orca. Any session may start claude: the new session
-# inherits the handle and loads this guard, so a worker's claude is still a worker. No session
-# starts claude with a flag or environment variable that turns off its hooks, plugins or user
-# settings. The coordinator's and a person's own sessions may start claude with bypass permissions,
-# because the hooks, so this guard, still run there; a worker's session may not (decision 97), and
-# a bypass start must be the whole command, or the coordinator's restart.
+# the whole environment around claude, gh or orca. A new claude session inherited the handle
+# and loaded this guard, so a worker stayed a worker. No session could start claude with a
+# flag or environment variable that turned off its hooks, plugins or user settings.
+# The coordinator and a person could start claude with bypass permissions because the guard
+# still ran there. A worker could not (decision 97). A bypass start had to be the whole
+# command or the coordinator's restart.
 #
 # Who may become the coordinator (KIT-11, gap G31). Binding a terminal to a run is what makes it
 # the coordinator above. Three orca commands bind the caller: 'orchestration run-use', 'run-create'
@@ -61,14 +67,14 @@
 # typed orchestration send, ask or task-update.
 # A wrapper the guard does not know is not covered.
 #
-# hooks/hooks.json runs the guard on every Bash command. The guard gates itself: a command with
+# hooks/hooks.json ran the guard on every Bash command. The guard gates itself: a command with
 # none of the words its rules act on, read as typed and with quotes, backslashes and case removed
 # (g''h, "gh", \gh and GH all read as gh), is allowed at once. It also refuses a command whose
 # program it cannot name when it can reach a protected operation. Expansions in ordinary data
 # arguments are allowed. Commands after if, then, do, !, {, xargs and find -exec are also read.
 #
-# What the guard can and cannot stop (the threat model, decision 36). It checks each command an
-# agent types. It stops honest mistakes and simple prompt injection, including a single typed
+# What the guard could and could not stop (the threat model, decision 36). It checked each command an
+# agent typed. It stopped honest mistakes and simple prompt injection, including a single typed
 # command that hides a merge or a review comment. It cannot stop an agent that deliberately
 # writes a script file and runs it, or reads another process's environment: on one macOS user,
 # every agent can do both. A claude started from inside a script file, with any flag, is the
@@ -2356,14 +2362,14 @@ rule_hidden_command_words() {
   return 0
 }
 
-# Decision 36: any session may start claude (claude, -p, -c, -r). A new
-# claude inherits this session's environment, so its handle, and loads the same plugins, so this
-# guard. So no session, the coordinator's included, starts claude with a flag that turns off its
+# Decision 36: any session could start claude (claude, -p, -c, -r). A new
+# claude inherited the handle and loaded the same plugins, including this guard.
+# No session, the coordinator's included, could start claude with a flag that turned off its
 # hooks, its plugins or its user settings: --bare, --safe-mode, --restricted, --setting-sources,
 # --mcp-config, and --settings unless it names the coordinator's settings file (below).
 # Decision 97 (revises decision 40's list): permission modes stay open. --dangerously-skip-permissions,
 # --allow-dangerously-skip-permissions and every --permission-mode value (bypassPermissions,
-# acceptEdits, auto among them) are allowed, because PreToolUse hooks, so this guard, run before the
+# acceptEdits, auto among them) were allowed because this PreToolUse guard ran before the
 # permission check in every mode (Claude Code docs, permissions: "PreToolUse hooks run before the
 # permission prompt"; "A hook that exits with code 2 stops the tool call before permission rules are
 # evaluated"; read 12 Dec 2026). A --permission-mode with no value or a variable is still refused, so
@@ -3278,14 +3284,14 @@ rule_gh_hidden_commands() {
   return 0
 }
 
-# Decision 23: a pull request into prod is the release, and a person does it.
+# This retired guard still refuses creation. Only a person may merge the release (decision 23).
 rule_pr_into_prod() {
   tool_args gh || return 0
   parse_args " -R --repo " "${TA[@]}"
   [ "${GP[0]-}" = pr ] && [ "${GP[1]-}" = create ] || return 0
   parse_args " -a --assignee -b --body -F --body-file -B --base -H --head -l --label -m --milestone -p --project -r --reviewer -t --title -T --template -R --repo " "${TA[@]}"
   if [ "${GV_BASE#refs/heads/}" = prod ]; then
-    refuse "Rule: never release to production (decision 23). A pull request into prod is the release, and a person opens and merges it. Instead: open the pull request into main (the default), and tell {owner} when main is ready to release."
+    refuse "Rule: never release to production (decision 23). A pull request into prod is the release request. Workers and coordinators may open or refresh one from main into prod. Only a person may merge it. This retired guard still refuses creation. Instead: open the pull request into main (the default) for ordinary changes."
     return 1
   fi
   # Session 43, security review 3 (B3): bash reads --base prod<1-2>/dev/null as prod and a redirection.
@@ -5518,7 +5524,7 @@ check_command() {   # $1 = command text
   done
 }
 
-# The gates. hooks/hooks.json runs the guard on every Bash command, so the guard decides here which
+# The gates. hooks/hooks.json ran the guard on every Bash command, so the guard decides here which
 # commands its rules need to read. These are the words the rules act on. They are looked for in
 # the command as typed and in a copy with shell quoting removed (UNQUOTED), so g''h, "gh", \gh and
 # cla''ude read as gh and claude, and without regard to case. A command with none of them is
