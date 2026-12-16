@@ -19,13 +19,31 @@ Run this after the Mac comes back. The person opens Orca, opens one terminal in 
 
 # One project after a restart
 
-In the already bound coordinator, from its verified main checkout, use the private route and current session ID. Run this read-only inventory before handling any mail. Keep its output local.
+Use the already bound project manager's Home chat. Keep every result local. From the project's main checkout, set `KIT` to the installed kit root, `RUN` and `REPO` to the expected run ID and full owner/repository, and `SESSION` to this chat's Orca session ID including its prefix. Use the trusted project record and the current chat, never a previous chat route or a matching title.
+
+1. Verify the checkout and origin against the project's private record. Compare both current bindings with `RUN` and the full run record. A null coordinator handle alone proves nothing.
 
 ```sh
-python3 -I "$KIT/skills/restore-sessions/2026-12-17-recover-run.py" --run "$RUN" --repo "$REPO" --chat "$PROJECT_CHAT" --coordinator "$SESSION"
+git rev-parse --show-toplevel
+git remote get-url origin
+orca orchestration run-current --environment local --json
+orca orchestration run-current --environment local --from "$SESSION" --json
+orca orchestration run-show --environment local --id "$RUN" --full --json
+orca bot item list --environment local --here --all --json
 ```
 
-Compare the run, chat items, open tasks, dispatches, session IDs, worktrees, branches, queue and pull requests with the handoff. On error or any hold, reconcile the discrepancy in the existing project first. Keep pauses in place. A missing response or stale observation cannot establish that a worker stopped. This inventory gives no permission to bind, launch, replace or resume anyone. Only the verified incumbent continues through the normal coordinate steps, which handle pending mail. Use the personal restore below separately.
+2. Confirm the project's expected bot name and ID against `result.botName` and `result.botId`. Take `HOME_CHAT` from the current items' `chat.id` and require `chat.kind` to be `home`. Set `BOT` and `BOT_ID` to the confirmed values. Compare item numbers, UIDs, statuses and dispatch links with the explicit list. Follow item cursors and worker `result.page.nextCursor` while `hasMore` is true by repeating the list command with `--cursor "$CURSOR"`. Stop on identity, pagination or binding errors.
+
+```sh
+orca bot item list --environment local --bot "$BOT" --chat "$HOME_CHAT" --all --json
+orca orchestration task-list --environment local --run "$RUN" --json
+orca orchestration worker-list --environment local --run "$RUN" --full --json
+python3 -I "$KIT/skills/restore-sessions/2026-12-17-recover-run.py" --run "$RUN" --repo "$REPO" --coordinator "$SESSION" --bot "$BOT" --bot-id "$BOT_ID" --chat "$HOME_CHAT"
+```
+
+3. Compare each linked dispatch with its task, session, worktree and branch. Keep `paused_workers` on their planned items even if the state says running. Keep `deferred` failed attempts and their saved worktrees separate. Never infer a restart from `uncertain`, an unlinked item or missing activity. Honor all holds. This inventory never binds, launches, resumes, edits state or consumes mail. Only the verified incumbent continues through coordinate's normal mail handling.
+
+For a legacy shared orchestrator route only, omit both bot flags and pass the independently verified project chat as `--chat`. It must match the saved `project_chat`. Never fall back to that route after a Home mismatch. Use the personal restore below separately.
 
 # How it knows what was running
 

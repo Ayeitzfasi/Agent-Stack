@@ -150,7 +150,19 @@ key = args[2] if args[:2] == ["bot", "item"] else args[1]
 data = json.loads(Path(__file__).with_name("records").read_text())
 assert key in data and "--environment" in args and "local" in args
 if key == "list":
-    assert args[args.index("--chat")+1] == "chat1" and "--all" in args
+    assert "--all" in args
+    if "--here" in args:
+        key = "here" if "here" in data else "list"
+    elif "--bot" in args and args[args.index("--bot")+1] == "orchestrator":
+        assert args[args.index("--chat")+1] == "chat1"
+    else:
+        assert args[args.index("--chat")+1] == "home_now" and args[args.index("--bot")+1] == "demo-manager"
+if key == "run-current" and "--from" in args:
+    key = "from" if "from" in data else key
+if key == "worker-show" and "botId" in data["list"]:
+    key = args[args.index("--dispatch")+1]
+if "--cursor" in args and "botId" in data["list"]:
+    key = args[args.index("--cursor")+1]
 if key in ("worker-list", "task-list"):
     assert args[args.index("--run")+1] == "run_demo"
 print(json.dumps(dict(ok=True, result=data[key])))
@@ -161,7 +173,7 @@ print(json.dumps(dict(ok=True, result=data[key])))
         (self.temp / "records").write_text(json.dumps(self.orca))
         flags = dict(run="run_demo", repo="example/demo", chat="chat1", coordinator="orca_session_id:bound")
         flags.update(fields)
-        args = [part for k, v in flags.items() for part in ("--" + k, v)]
+        args = [part for k, v in flags.items() for part in ("--" + k.replace("_", "-"), v)]
         before = self.state.read_bytes()
         result = self.call(sys.executable, "-I", RECOVER, *args)
         self.assertEqual(self.mail.read_text(), "unread")
@@ -171,6 +183,122 @@ print(json.dumps(dict(ok=True, result=data[key])))
             self.assertEqual(result.stdout, "")
         else:
             return json.loads(result.stdout)
+
+    def home(self):
+        """Two pages each. The worker state outlives the previous chat route."""
+        state = json.loads(self.state.read_text())
+        now = int(time.time() * 1000)
+        home = dict(botId="bot_sample", botName="demo-manager")
+        items, workers = [], []
+        for n, name in enumerate(("one", "two", "three", "deferred", "old"), 1):
+            did = "ctx_" + name
+            task = "task_a" if n == 1 else "task_" + name
+            planned = n in (2, 3, 4)
+            failed = n >= 4
+            if n > 1:
+                ws = self.temp / name
+                self.git("worktree", "add", "-qb", name, str(ws))
+                state["workers"][did] = dict(task_id=task, worktree=str(ws), branch=name,
+                                              status="failed" if failed else "running")
+            workspace = "repo::" + state["workers"][did]["worktree"]
+            identity = dict(runId="run_demo", taskId=task, dispatchId=did)
+            handle = "structworker:" + name
+            phase = "failed" if failed else "dispatched"
+            view = dict(**identity, workspace=dict(id=workspace, kind="folder_or_worktree"),
+                        stage=dict(activity="done" if planned else "working"),
+                        liveness=dict(verdict="exited" if failed else "live", observedAt=now))
+            workers.append(dict(**identity, agentTerminalHandle=handle, dispatchStatus=phase,
+                                workerState="stopped" if n == 5 else "failed" if failed else "ready",
+                                projection=view, terminalState="released" if failed else "active"))
+            tasks = self.orca["task-list"]["tasks"]
+            if n == 1:
+                tasks[0]["assignee"] = handle
+            else:
+                tasks.append(dict(id=task, status="completed" if n == 5 else phase,
+                                  **({} if failed else dict(assignee=handle, dispatchId=did))))
+            if not failed:
+                self.orca[did] = dict(
+                    dispatch=dict(id=did, runId="run_demo", taskId=task, assigneeHandle=handle, status=phase),
+                    worker=dict(dispatchId=did, worktreeId=workspace,
+                                residualResources=[dict(kind="terminal", sessionId="session_" + name)]))
+            items.append(dict(number=n, uid="uid_" + name, chat=dict(id="home_now", kind="home"),
+                              status="closed" if n == 5 else "planned" if planned else "in-progress",
+                              links=[dict(kind="dispatch", ref="dispatch:" + did)]))
+        items.append(dict(number=6, uid="uid_other", chat=dict(id="home_now", kind="home"),
+                          status="planned", links=[dict(kind="url", ref="unrelated")]))
+        self.state.write_text(json.dumps(state))
+        self.orca["list"] = dict(**home, items=items[:2], nextCursor="more_items")
+        self.orca["more_items"] = dict(**home, items=items[2:])
+        for key, part, cursor in (("worker-list", workers[:1], "more_workers"), ("more_workers", workers[1:], None)):
+            self.orca[key] = dict(scope=dict(run="run_demo"), workers=part,
+                                  page=dict(hasMore=bool(cursor), nextCursor=cursor, total=len(workers)))
+        return dict(chat="home_now", bot="demo-manager", bot_id="bot_sample")
+
+    def test_bound_home_restart(self):
+        flags = self.home()
+        result = self.recover(**flags)
+        self.assertEqual(result, self.recover(**flags))
+        self.assertEqual(result["chat"], "home_now")
+        self.assertEqual(result["items"]["4"]["uid"], "uid_deferred")
+        self.assertEqual(set(result["workers"]), {"ctx_one"})
+        self.assertEqual(result["workers"]["ctx_one"]["session"], "orca_session_id:session_one")
+        self.assertEqual(set(result["paused_workers"]), {"ctx_two", "ctx_three"})
+        self.assertEqual(result["paused_workers"]["ctx_two"]["item"], 2)
+        self.assertEqual(result["paused_workers"]["ctx_three"]["activity"], "done")
+        self.assertEqual(result["deferred"], {"ctx_deferred": dict(task="task_deferred", item=4,
+                         workspace=str(self.temp / "deferred"), branch="deferred", status="failed")})
+        self.assertEqual(result["tasks"], {"task_a": "dispatched", "task_b": "pending",
+                                         "task_two": "dispatched", "task_three": "dispatched"})
+        self.assertEqual(result["items"]["6"]["classification"], "unlinked")
+        self.assertEqual(result["items"]["5"]["classification"], "settled")
+        self.assertEqual(set(result["holds"]), {"paused", "planned-work", "deferred-attempt"})
+
+    def test_home_identity(self):
+        flags = self.home()
+        for key in ("bot", "bot_id", "chat"):
+            self.recover(True, **dict(flags, **{key: "other"}))
+        self.orca["here"] = dict(self.orca["list"], botId="wrong")
+        self.recover(True, **flags)
+        del self.orca["here"]
+        self.orca["more_items"]["items"][0]["chat"]["kind"] = "project"
+        self.recover(True, **flags)
+
+    def test_home_links(self):
+        flags = self.home()
+        item = self.orca["more_items"]["items"][1]
+        item["links"][0]["ref"] = "dispatch:ctx_one"
+        self.recover(True, **flags)
+        item["links"][0]["ref"] = "dispatch:ctx_unknown"
+        result = self.recover(**flags)
+        self.assertEqual(result["deferred"], {})
+        self.assertEqual(result["items"]["4"]["classification"], "unknown")
+        self.assertIn("unknown-dispatch", result["holds"])
+
+    def test_home_unknown_and_unlinked_workers(self):
+        flags = self.home()
+        self.orca["worker-list"]["workers"][0]["projection"]["liveness"]["verdict"] = "unverifiable"
+        result = self.recover(**flags)
+        self.assertEqual(set(result["uncertain"]), {"ctx_one"})
+        self.assertFalse(result["workers"])
+        self.orca["list"]["items"][0]["links"] = []
+        result = self.recover(**flags)
+        self.assertIn("unlinked-worker", result["holds"])
+        self.assertFalse(result["workers"] or result["uncertain"])
+
+    def test_home_page_errors(self):
+        flags = self.home()
+        for page in (dict(hasMore=True), dict(hasMore=False, nextCursor="unexpected"),
+                     dict(hasMore=True, nextCursor="more_workers")):
+            self.orca["more_workers"]["page"] = page
+            self.recover(True, **flags)
+
+    def test_home_failed_branch_and_stale_binding(self):
+        flags = self.home()
+        self.orca["from"] = {"runId": None}
+        self.recover(True, **flags)
+        del self.orca["from"]
+        self.git("-C", str(self.temp / "deferred"), "branch", "-m", "changed")
+        self.recover(True, **flags)
 
     def test_two_fresh_processes_no_register(self):
         first = self.recover()
