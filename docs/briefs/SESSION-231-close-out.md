@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-16 · **Brief:** [BRIEF-session-231-one-message-setup.md](./BRIEF-session-231-one-message-setup.md) · **Branch:** `session-231-kit666-one-message-setup`
 **Disposition:** **DONE**, not merged yet. KIT-666 passed local fixture checks.
-**PR:** Pending
+**PR:** #9 — "Session 231: Start Mac setup with one message to Claude Code or Codex"
 **Effort:** Not measured. No session time or token totals available.
 
 ## What changed
