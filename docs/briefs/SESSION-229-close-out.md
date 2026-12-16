@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-16 · **Brief:** [BRIEF-session-229-align-merge-rule.md](./BRIEF-session-229-align-merge-rule.md) · **Branch:** `session-229-kit658-align-merge-rule`
 **Disposition:** **DONE**, not merged yet. The loop's coordinator still handles this pull request.
-**PR:** Pending
+**PR:** #6 — "Session 229: Align starter and skill merge guidance with core rule 8"
 **Effort:** Not measured. No session time or token totals available.
 
 ## What changed
