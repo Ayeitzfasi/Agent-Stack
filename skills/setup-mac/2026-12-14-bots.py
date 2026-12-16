@@ -10,6 +10,7 @@ Exit 0 done; 2 wrong arguments, or a definitions file that is missing, unreadabl
 not answer; 4 the profile cannot be read or written. On 2, 3 and 4 nothing has been changed.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -165,16 +166,17 @@ def bots_dir():
     return Path(os.environ.get("ORCA_BOTS_DIR") or Path(os.path.expanduser("~")) / ".orca" / "bots")
 
 
-def marker_line(name):
+def marker_line(name, body):
     return ("<!-- zeroe-agentic bot: %s, kit %s. Setup's bots.py install rewrites this file from the "
-            "kit; take this line out to keep your own edits. -->" % (name, kit_version()))
+            "kit if unchanged. sha256=%s -->" % (name, kit_version(), hashlib.sha256(body.encode()).hexdigest()))
 
 
 def kit_soul(d):
     text = d["soulText"]
     if not text.endswith("\n"):
         text += "\n"
-    return text + "\n" + marker_line(d["name"]) + "\n"
+    body = text + "\n"
+    return body + marker_line(d["name"], body) + "\n"
 
 
 def first_line(text):
@@ -207,8 +209,19 @@ def orca_first(text, d, bot):
             and lines[1].startswith("Describe %s here:" % bot))
 
 
-def kit_marked(text):
-    return any(MARKER_RE.match(l) for l in text.splitlines())
+def unchanged_soul(text, bot):
+    """Only refresh a verified kit body. Old markers did not protect edits."""
+    legacy = {
+        "knowledge": "2a9f3b0f084033632d7218f3ffb49ff6844a938a7fd02d951f70a89639e23f76",
+        "orchestrator": "41d68bff733491a92ff06cc4aef47b1ceb1ce43d3ddacd45765e810631c7130c",
+    }
+    body, _, marker = text.removesuffix("\n").rpartition("\n")
+    match = MARKER_RE.match(marker)
+    if not match or match[1] != bot:
+        return False
+    digest = re.search(r" sha256=([0-9a-f]{64}) -->$", marker)
+    expected = digest[1] if digest else legacy.get(bot)
+    return hashlib.sha256((body + "\n").encode()).hexdigest() == expected
 
 
 def write_atomic(path, text, mode):
@@ -246,12 +259,12 @@ def install_one(bot, d, dry_run):
             return "left", "SOUL.md cannot be read (%s)" % e.__class__.__name__
         if old == new:
             return "current", "already the kit's SOUL.md"
-        if kit_marked(old):
+        if unchanged_soul(old, bot):
             what = "update"
         elif orca_first(old, d, bot):
             what = "write"
         else:
-            return "left", "edited by hand: no kit marker and not Orca's first SOUL.md; not overwritten"
+            return "left", "custom or unverified SOUL.md; compare and merge by hand"
     else:
         what = "write"
     if not dry_run:

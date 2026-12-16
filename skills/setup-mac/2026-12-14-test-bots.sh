@@ -106,10 +106,15 @@ check "install: one marker line naming the kit bot" '[ "$(grep -c "^<!-- zeroe-a
 check "install: leaves the hand-edited SOUL alone" 'cmp -s "$T/pm-before" "$T/bots/pm-booking-app/SOUL.md"'
 check "install: does not propose a legacy refresh" '! has "pm-booking-app"'
 check "install: never touches a bot that is not a kit bot" '[ "$(cat "$T/bots/stranger/SOUL.md")" = "not a kit bot" ] && ! has stranger'
-# a kit-marked SOUL from an older kit is updated
+# Only an unchanged kit-marked SOUL from an older kit is updated
 setbots '[{"name":"orchestrator","agent":"claude"},{"name":"knowledge","agent":"claude"},{"name":"pm-booking-app","agent":"codex"}]'
 printf 'Keep these notes.\n' > "$T/bots/orchestrator/MEMORY.md"
-"$PY" -I -c 'import sys; p=sys.argv[1]; s=open(p).read().replace("# Orchestrator","# Old orchestrator"); open(p,"w").write(s)' "$T/bots/orchestrator/SOUL.md"
+soul="$T/bots/orchestrator/SOUL.md"
+cp "$soul" "$T/clean"
+sed 's/# Orchestrator/# Custom orchestrator/' "$T/clean" > "$soul"
+run install
+check "marked local edits survive" 'has "left: orchestrator" && grep -q "^# Custom orchestrator" "$soul"'
+sed 's/, kit [^.]*\. Setup/, kit old. Setup/' "$T/clean" > "$soul"
 run install
 check "install: updates a kit-marked SOUL" 'has "update: orchestrator" && grep -q "^# Orchestrator" "$T/bots/orchestrator/SOUL.md"'
 check "refresh only reads the bot list and preserves memory" '! grep -vqx "orca bot list --json" "$T/orca.log" && grep -qx "Keep these notes." "$T/bots/orchestrator/MEMORY.md"'

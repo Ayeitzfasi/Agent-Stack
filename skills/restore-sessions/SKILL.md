@@ -17,6 +17,16 @@ Only the kit's own coordinator runs the list-only form (`--json`, never `--open`
 
 Run this after the Mac comes back. The person opens Orca, opens one terminal in a project that holds no client work (this kit's own repo, for example), runs `codex --dangerously-bypass-approvals-and-sandbox` or `claude --dangerously-skip-permissions`, and asks for it. The launcher's own session log keeps the plan's folder names, so it should not sit in one client's repo. It just runs (decision 24): show the result afterwards, not a plan to approve first.
 
+# One project after a restart
+
+In the already bound coordinator, from its verified main checkout, use the private route and current session ID. Run this read-only inventory before handling any mail. Keep its output local.
+
+```sh
+python3 -I "$KIT/skills/restore-sessions/2026-12-17-recover-run.py" --run "$RUN" --repo "$REPO" --chat "$PROJECT_CHAT" --coordinator "$SESSION"
+```
+
+Compare the run, chat items, open tasks, dispatches, session IDs, worktrees, branches, queue and pull requests with the handoff. On error or any hold, reconcile the discrepancy in the existing project first. Keep pauses in place. A missing response or stale observation cannot establish that a worker stopped. This inventory gives no permission to bind, launch, replace or resume anyone. Only the verified incumbent continues through the normal coordinate steps, which handle pending mail. Use the personal restore below separately.
+
 # How it knows what was running
 
 Set `KIT` in each command to the absolute folder two levels above this skill’s directory (`$KIT/skills/restore-sessions/SKILL.md`).

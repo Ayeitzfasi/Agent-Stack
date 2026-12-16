@@ -271,7 +271,7 @@ for case in ("Claude", "Codex", "both", "prod", "Claude fails", "Codex fails", "
             put(memory, "remember")
             put(chat, '{"id":"project"}')
             original = soul.read_text()
-            put(soul, "Old instructions\n" + original.splitlines()[-1] + "\n")
+            put(soul, re.sub(r", kit [^.]+\. Setup", ", kit old. Setup", original))
             before = snapshot()
             preview = run("--check")
             check("would update: orchestrator" in preview and snapshot() == before,
