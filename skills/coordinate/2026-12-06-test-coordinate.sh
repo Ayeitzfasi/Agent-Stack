@@ -1190,7 +1190,10 @@ OTHER=https://github.com/Example/other-repo/pull
 pr_json 70 main Example/other-change "$sha" 1 OPEN "A change in the other project"
 "$REAL_JQ" '.url = "https://github.com/Example/other-repo/pull/70"' "$STUB_DIR/pr-70.json" > "$TMP/p70" && mv "$TMP/p70" "$STUB_DIR/pr-70.json"
 pr_files 70 notes.md
-check "merge-check G69: no run records the other repo yet -> owner, says so" sh -c "'$MERGE' '$OTHER/70' | grep -q '^owner: its repo is not one any coordinator run records'"
+"$MERGE" "$OTHER/70" > "$TMP/no-run.out"
+check "merge-check G69: no run still exits 0" is "$?" 0
+check "merge-check G69: no run records the other repo yet -> owner, says so" grep -q '^owner: its repo is not one any coordinator run records' "$TMP/no-run.out"
+check "merge-check G69: the same line points hands-on sessions to rule 8" grep -q '^owner: .*This says nothing about a hands-on session, where core rule 8 applies\.$' "$TMP/no-run.out"
 rs run-for "$OTHER/70" > /dev/null 2>&1; rc=$?
 check "run-for G69: no run records it (exit 1)" is "$rc" 1
 rs init run_stub02 --repo Example/other-repo --repo-path "$TMP/w/repo" > /dev/null 2> "$TMP/init-other.err"; rc=$?
