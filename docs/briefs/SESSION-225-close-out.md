@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-16 · **Brief:** [BRIEF-session-225-merge-rule-outside-the-loop.md](./BRIEF-session-225-merge-rule-outside-the-loop.md) · **Branch:** `session-225-handson-merge-rule-outside-the-loop`
 **Disposition:** **DONE**, not merged yet. The coordinator handles this pull request.
-**PR:** Pending
+**PR:** #3 — "Session 225: Define hands-on merges outside the loop"
 **Effort:** Not measured. No session time or token report was available.
 
 ## What changed
