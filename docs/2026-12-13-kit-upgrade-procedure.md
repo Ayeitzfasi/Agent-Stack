@@ -32,7 +32,7 @@ If verification fails, pause, record the failure and investigate before consider
 
 At startup, Codex 0.178.0 can refresh the kit from the branch it follows. For the legacy package even a guide edit on `main` can lead to **Hooks need review**. See [rehearsal finding 1](testing/2026-12-16-clean-install-rehearsal.md).
 
-**Only the owner answers.** Read the full list. Choose **Trust all and continue** only if you trust every hook. Otherwise stop and ask the coordinator. Never choose **Continue without trusting** to get past the prompt. See [checklist step 10](guide/2026-12-16-second-mac-checklist.md#install-the-kit-and-review-access).
+**Only the owner answers.** Read the full list. Choose **Trust all and continue** only if you trust every hook. Otherwise stop and ask the coordinator. Never choose **Continue without trusting** to get past the prompt. See [the owner checklist](guide/2026-12-16-second-mac-checklist.md#what-only-you-do).
 
 Pause worker starts. A running session can retain earlier approval information and reject changed files when Stop runs. Finish sessions across accounts before updating. The installer and updater check for Codex processes, but cannot prevent another launch or detect every renamed runtime. Run the installer only for a missing kit. Preview updates from a separate reviewed checkout and review any same-version repair. It replaces the entire kit cache. The preview reads files without launching Codex. The approved transaction checks inventory through Codex, whose listing can [initialize a legacy baseline](testing/2026-12-17-stop-hook-trust.md). Never use an install as a diagnostic. Keep Git commands, tests, editors and generated files out of the installed cache.
 
