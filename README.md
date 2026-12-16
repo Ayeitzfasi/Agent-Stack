@@ -1,6 +1,6 @@
 # Agent-Stack
 
-Agent-Stack turns a request into a tested software change. It works like a small software company, with a project manager, a lead for each project and builders who each take one job. You install it as an add-on called the `zeroe-agentic` plugin, mostly written instructions that tell ordinary AI sessions how to play those roles.
+Agent-Stack turns a request into a tested software change. You can work hands-on or ask for one project bot in Orca. Each worker takes one job. You install it as an add-on called the `zeroe-agentic` plugin, mostly written instructions that tell ordinary AI sessions how to play those roles.
 
 **[Get started](#get-started)** · [Kit guide](docs/guide/2026-12-12-kit-guide.md) · [Build status](docs/KIT_BUILD_STATUS.md)
 
@@ -12,8 +12,8 @@ Agent-Stack is public and starts with a fresh history. There is no licence and n
 |---|---|
 | Orca | The Mac app where you chat about a project and run several AI conversations, called **sessions**, side by side. |
 | Codex or Claude Code | The AI assistant in each session. It can read files, change them and run tests. |
-| Bots | Assistants with standing jobs in Orca. The orchestrator is your project manager. Knowledge gathers facts. |
-| Coordinator | The lead session for one project. It plans the work, assigns jobs and checks the results. |
+| Project bot | Your optional manager for one project. Talk to it in its private Home chat. |
+| Coordinator | The role that assigns jobs and checks results. The bot takes this role only when the installed loop can verify it owns the project run. |
 | Workers | Builder sessions. Each works on its own **branch**, a separate draft of the project. |
 | Skills | Written instructions for a particular job, such as checking a plan for gaps. |
 | Scripts | Small programs that follow the same steps each time, such as counting running workers. |
@@ -25,14 +25,13 @@ The kit’s Ledger is based on [Project Ledger by Alfred Intel](skills/zeroe-led
 
 ## How the loop works
 
-The **loop** is the cycle of building, checking and merging changes. Suppose you ask for a booking calendar. One worker could build the calendar while another writes the confirmation email. Each opens a **pull request**, a proposal to add its work to the project.
+The steps below require an installed loop that supports the verified Home. Keep any existing manager until handover. The **loop** is the cycle of building, checking and merging changes. Suppose you ask for a booking calendar. One worker could build the calendar while another writes the confirmation email. Each opens a **pull request**, a proposal to add its work to the project.
 
 To **merge** a change is to bring it into `main`, the branch that holds checked work. Only a person can release it to `prod`, the live version.
 
 ```mermaid
 flowchart TD
-    you["You ask for a booking calendar"] --> pm["Orchestrator sends your request to the project"]
-    pm --> lead["Coordinator assigns independent tasks"]
+    you["You ask for a booking calendar"] --> lead["Project bot assigns independent tasks"]
     lead --> calendar["Worker A builds the calendar"]
     lead --> email["Worker B writes the confirmation email"]
     calendar --> checks{"GitHub checks each pull request"}
@@ -51,11 +50,11 @@ A **spec** is a written agreement about what to build and how to tell it works. 
 
 | Stage | Who does it | Kit skills | gstack |
 |---|---|---|---|
-| Understand | You and Knowledge sort facts from open questions. | `knowledge-extraction` traces each fact to an approved source. | — |
+| Understand | You and your project bot sort facts from open questions. | `knowledge-extraction` traces each fact to an approved source. | — |
 | Agree the spec | You decide what counts as success. | `discovery` turns the conversation into a draft with testable examples. | `/office-hours` explores the idea when installed. |
 | Prototype | You and your assistant try clickable screens with made-up data. You record what the client agreed to. | `design-system` loads the project’s rules for how screens look. | `/design-consultation` can define the look. `/design-shotgun` offers versions to compare. |
 | Kick off | You mark the spec ready and share its GitHub issue (a note requesting work) in the project chat. Or you can name tickets from a work tracker. | `ticket-intake` turns selected tickets into written requests. | — |
-| Is it ready? | A worker checks the spec. The coordinator resolves gaps. Only decisions that need you go to the orchestrator. | `prd-ready-check` returns an incomplete spec to draft with questions. | — |
+| Is it ready? | A worker checks the spec. The coordinator resolves gaps. You get one request on the project item when needed. | `prd-ready-check` returns an incomplete spec to draft with questions. | — |
 | Split it up | The same worker plans the tasks only if the spec passed. | `task-breakdown` puts tasks in order and marks which can run together. | `/plan-eng-review` checks the technical plan first. |
 | Build | Workers build independent tasks side by side as capacity allows. | `codebase-overview` maps the code. `house-conventions` gives coding rules and `secure-build` gives security rules. Workers follow the chosen design for screens. | — |
 | Self-check | Each worker tests its change. For an app, it tries the feature and saves screenshots. | The worker fills in a table showing each standard, how it met it and the evidence. | The test browser runs without a window, with a fresh profile. |
@@ -67,11 +66,11 @@ A **spec** is a written agreement about what to build and how to tell it works. 
 | Clean up | The coordinator closes the worker after the merge. | A script checks that the work is in `main` and no local edits remain before the coordinator removes the working copy and local branch. | — |
 | Release | You decide when to put the change live. | A worker or coordinator can prepare one release pull request. Only you merge it into `prod`. | — |
 
-## The two bots
+## One bot per project
 
-**Orchestrator** is where you start. Keep one chat per project. It starts the right coordinator and brings results back. When you need to act, it asks once on the project’s **Needs you** item in Orca. It never assigns workers directly, merges code or keeps client files in shared notes.
+[Project-bot](skills/project-bot/SKILL.md) checks for an existing manager before offering one. It learns from approved sources read-only and shows a sourced summary. You choose what it may save privately. Keep client material at its approved source. Existing shared bots, chats and runs stay in place until an owner-led handover. Never run two managers.
 
-**Knowledge** helps when you have notes, emails or a meeting transcript. It drafts a proposal, cites sources and flags disagreements. It never signs in for you, changes project files, writes code or sends anything to a client.
+If the skill is missing, check your installed kit. Without verified Home support in `/coordinate`, management stays pending. You can still work hands-on. Optional Orca setup needs an installed `/project-bot-setup` and your request.
 
 ## Where gstack comes in
 
@@ -86,7 +85,7 @@ Without gstack, discovery asks its own questions. You can still write the spec, 
 | When | Who starts it and what happens | What you do |
 |---|---|---|
 | First visit | You run `zeroe-start` for a Mac check and one next step. | Follow the suggestion or ask for a practice run. |
-| Getting the Mac ready | You ask for `setup-mac`. It checks tools and sets up the bots with your approval. | Review each change, sign in and handle Mac prompts. |
+| Getting the Mac ready | You ask for `setup-mac`. It checks tools and continues your chosen project with your approval. | Review each change, sign in and handle Mac prompts. |
 | Starting from scratch | You ask for `new-project`. It makes a repo from the starter files. | Choose the name and visibility, approve creation and follow the steps to put the branches on GitHub. |
 | Bringing an existing project | You or the coordinator run `adopt-repo` to find missing pieces. | Check the proposed additions and approve the ones you want. |
 
@@ -95,9 +94,9 @@ Without gstack, discovery asks its own questions. You can still write the spec, 
 | When | Who starts it and what happens | What you do |
 |---|---|---|
 | A worker is stuck | The coordinator uses `watch-workers` to check the prompt and handle safe requests. | Answer any trust or permission prompt reserved for you. |
-| Work needs a decision | The coordinator adds it to `needs-you`. The orchestrator also uses that list for the morning summary. | Reply on the project item in Orca. |
+| Work needs a decision | The coordinator adds it to `needs-you`. The project bot asks once. | Reply on the project item in Orca. |
 | A session is ending with work left | The session uses `handoff` to save progress and the next step. You can also ask for a note. | Ask a new session to pick up the note if you’re working by hand. |
-| The Mac restarts | You start `restore-sessions`. It reopens eligible coordinator and personal sessions. It lists workers without reopening them. The coordinator checks saved work and resumes the task or starts a fresh worker. | Request the restore from an Orca folder with no client work. Handle any trust prompts. |
+| The Mac restarts | You start `restore-sessions`. Use it for eligible legacy terminal and personal sessions only. Verify ownership first. It lists workers without reopening them. The coordinator checks saved work and resumes the task or starts a fresh worker. | Request the restore from an Orca folder with no client work. Handle any trust prompts. |
 | You want to see usage | You ask for `usage-report`. It shows recorded time and AI usage. | Choose a month, project, task or role. |
 
 ### Undoing a change
@@ -127,11 +126,15 @@ Ask in the project chat, “Undo pull request 52,” using your number. The coor
 
 ## Get started
 
-You need **Orca**, **Claude Code or Codex signed in**, and **a GitHub account**. Open your assistant in Orca. Replace `<owner>/<repo>` with the repository shown at the top of this GitHub page and send this message.
+You need **Orca**, **Claude Code or Codex signed in**, and **a GitHub account**. Check for an existing manager, run or pending offer across your Macs first. Reuse the project bot’s private **Home** in Orca. If unsure, stop. Only if you want a manager and none exists, use **Home → Bots → Create bot** once, choose a neutral name, set its purpose to “Manage one project in Home and wait for my instructions” and leave workspaces empty. From another private bot chat, an installed `/project-bot create <owner/repo>` can offer a card instead. Only you click **Create bot**. Creation installs nothing.
 
-> Set up this Mac using the kit at https://github.com/<owner>/<repo>. Use the existing local copy if it matches. Follow `skills/setup-mac/SKILL.md` from that repository. Ask before each change, tell me when you need me to act, and check the result before continuing.
+Replace the project and kit placeholders separately. For a new project say it’s new. Send this in the chosen bot’s Home, even before the plugin is installed.
 
-The kit gives assistants full file and command access, including after a restart. Read the [access rules](docs/guide/2026-12-12-kit-guide.md#every-kit-command) and [automatic actions](hooks/hooks.json) before trusting a folder or hooks. You handle sign-ins, Mac prompts and Orca clicks. If you use Codex, you’ll also run one command while Codex is closed. [Second Mac checklist](docs/guide/2026-12-16-second-mac-checklist.md)
+> Set up this Mac for `<project-owner>/<project>` using the kit at https://github.com/<owner>/<repo>. Verify the source and follow its `skills/setup-mac/SKILL.md`. Ask before each change and check the result. For my own project, learn read-only from the main checkout I approve and show me a summary before saving anything.
+
+For a hands-on setup, use the same kit instructions in a terminal without requesting a bot or learning. Keep the kit folder separate from your project.
+
+The kit gives assistants full file and command access, including after a restart. Read the [access rules](docs/guide/2026-12-12-kit-guide.md#every-kit-command) and [automatic actions](hooks/hooks.json) before trusting a folder or hooks. You handle sign-ins, Mac prompts and Orca clicks. If the Codex kit is missing, run the [account installer](skills/setup-mac/SKILL.md#install-or-update-the-kit-for-orca-codex) once in the selected account’s shell with all Codex sessions closed, including the bot. Check hooks in a fresh Orca Codex terminal, then return to the same Home. Skip an enabled installation from the verified source. [Second Mac checklist](docs/guide/2026-12-16-second-mac-checklist.md)
 
 ### Separate install commands
 
@@ -155,11 +158,11 @@ codex plugin marketplace add '<owner>/<repo>'
 codex plugin add zeroe-agentic@zeroe
 ```
 
-Open one new session. At **Hooks need review**, read the list and choose **Trust all and continue** only if you trust every action. Type `$zeroe-agentic:zeroe-start` or choose `zeroe-start` in `/skills`.
+Check a fresh Codex terminal on the intended account. At **Hooks need review** you decide. Keep hooks active. Older chats may still warn. Follow [Codex hook review](skills/setup-mac/SKILL.md#codex-hook-review). Type `$zeroe-agentic:zeroe-start` or choose `zeroe-start` in `/skills`.
 
 ### Try a first task in either tool
 
-After `setup-mac` connects your first project, ask in its chat, “Add a one-line description to this project’s README.” Look for the pull request and its checks.
+After setup, return to the same Home and verify the installed skills. Only with a verified bound loop, ask “Add a one-line description to this project’s README.” Look for the pull request and its checks.
 
 ## What stays with you
 
@@ -168,7 +171,7 @@ You control releases and live rollbacks, sign-ins, spending, Mac permissions and
 ## Updates and help
 
 - **Update** with `$zeroe-agentic:setup-mac update` in Codex or `/zeroe-agentic:setup-mac update` in Claude Code. Check the proposed changes before you approve them. [Follow the restart steps](docs/guide/2026-12-12-kit-guide.md#updating-the-kit) before resuming work.
-- **Get help** by asking the orchestrator in the project chat. For setup, ask “What’s missing on this Mac?” or read the [kit guide](docs/guide/2026-12-12-kit-guide.md). The [project scoreboard](docs/KIT_BUILD_STATUS.md) shows what’s built. The [kit map](docs/2026-12-11-kit-map.md) explains how the parts work together.
+- **Get help** by asking in your project’s private Home. For setup, ask “What’s missing on this Mac?” or read the [kit guide](docs/guide/2026-12-12-kit-guide.md). The [project scoreboard](docs/KIT_BUILD_STATUS.md) shows what’s built. The [kit map](docs/2026-12-11-kit-map.md) explains how the parts work together.
 
 ## Inside this repository
 

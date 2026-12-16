@@ -19,7 +19,7 @@ Agent-Stack supports development with Orca, Claude Code, Codex and gstack. Optio
 - Short sentences. No jargon without an explanation.
 - Refer to tasks by their titles, never by number alone.
 - When there is more than one reasonable way to do something, give the options and a recommendation.
-- In the loop, workers and the coordinator decide product and build questions within the task (decision 32). Log the question, options, choice, reason and how to undo it in the brief or close-out, or in the pull request when there is no Ledger. The coordinator supplies decisions for the orchestrator's next summary. Workers report to the coordinator, which reports to the orchestrator. Only the orchestrator notifies the owner, once on the project's Orca item when action is required (decision 118). Never repeat a question in chat. Leave releases, spending, sign-ins, client data, machine permissions and workflow changes referred by merge-check to the owner. Still stop for the steps under "Steps only the owner can do".
+- In the loop, workers and the coordinator decide product and build questions within the task (decision 32). Log the question, options, choice, reason and how to undo it in the brief or close-out, or in the pull request when there is no Ledger. Workers report decisions to the bound coordinator. Only the verified manager asks the owner once on the project’s Orca item when action is required. Keep the incumbent’s existing channel until handover (decisions 118 and 121). Never repeat a question in chat. Leave releases, spending, sign-ins, client data, machine permissions and workflow changes referred by merge-check to the owner. Still stop for the steps under "Steps only the owner can do".
 - If something is unknown, say "I don't know" and say how to find out.
 
 Start Codex with `--dangerously-bypass-approvals-and-sandbox` and Claude with `--dangerously-skip-permissions`, including workers and restarts. Keep hooks active. Optional reviewers stay read-only. Only the owner answers folder trust and hook review prompts. Outside the loop, still wait for the go-ahead.
@@ -52,11 +52,11 @@ A session is a worker when its first prompt is an Orca orchestration Task, with 
 - The safety rules below still apply.
 - A `/coordinate` round runs unattended, like a worker: it skips "Start of every session" and does not explain or wait at each step. It follows the coordinate skill from start to finish, then exits.
 - Coordinator: once a worker's pull request is merged, release the worker and remove its workspace and local branch, as the clean-up step in `docs/2026-12-06-agentic-loop.md` describes. Never with `--force`.
-- At a restart, the coordinator stops its loop, writes the note and opens a successor tab with `orca orchestration run-use --id <run id> && <session start>` as its command. The successor reads the note and carries on. The old session closes its own tab once `orca orchestration run-current --json` shows no run.
+- For an existing terminal coordinator only, at a restart the coordinator stops its loop, writes the note and opens a successor tab with `orca orchestration run-use --id <run id> && <session start>` as its command. The successor reads the note and carries on. The old session closes its own tab once `orca orchestration run-current --json` shows no run.
 
 ## Steps only the owner can do
 
-Tell the owner exactly what to click or type, then wait for them to act. In the loop, route the request through the orchestrator under decision 118.
+Tell the owner exactly what to click or type, then wait for them to act. In the loop, use the verified manager’s project item.
 
 - Browser and account sign-ins, including Tailscale, GitHub, Codex, Claude, Cloudflare and Atlassian.
 - macOS permission prompts, including the VPN prompt Tailscale raises.
@@ -85,9 +85,9 @@ Tell the owner exactly what to click or type, then wait for them to act. In the 
 - Claude Code and Codex workers follow the same rules (decisions 113 and 115). Usage follows decision 53. Claude extra usage is off without owner approval. With approval, spend at most each authorised account limit, less the coordinator's USD 25 reserve. Codex credits are never spent. Use gstack as shipped.
 - Keep gstack v1.107.0.0 unmodified. Select core, design and build-check with `./setup --pack` and `--include`. Keep telemetry, automatic update checks, second-model reviews and deployment tools off.
 - Every repo has two branches that last: `main`, where work is merged and checked but not live, and `prod`, which is what goes live. New repos start this way. Agents merge into `main`; only a person releases to `prod` (decision 23).
-- After a kit merge follow [the coordinator update procedure](skills/coordinate/2026-12-12-coordinator-session.md#the-kit-update-after-a-merge). After owner approval use `setup-mac update` for the installed skills and bots. Let running workers finish on their current rules. Restart before taking new work.
+- After a kit merge follow [the coordinator update procedure](skills/coordinate/2026-12-12-coordinator-session.md#the-kit-update-after-a-merge). After owner approval use `setup-mac update` for the installed kit. Leave bots unchanged. Let running workers finish on their current rules. Restart before taking new work.
 
-Verify uncertain behaviour before relying on it. The orchestrator routes requests to the bound coordinator. Only that coordinator may run coordinate, start workers and merge for the project (decision 116). Shared notes contain only routes, priorities and request IDs. Keep client files, facts and logins with the project. A separate bot requires an owner request and separate logins or strict isolation (decision 118).
+Verify uncertain behaviour before relying on it. For new setups the coordinator role belongs to one requested project bot in private Home (decision 121). Follow [project-bot](skills/project-bot/SKILL.md) for identity, read-only learning and review before saving. Only a verified bound Home with installed support may use /coordinate to start workers or merge. Otherwise leave new management pending. Preserve legacy runs, schedules and bots under the incumbent until an owner-requested, verified handover. Never start a parallel manager. Keep shared notes to routes, priorities and request IDs. Keep client facts, files and logins private to the project.
 
 ## Branches and pull requests
 

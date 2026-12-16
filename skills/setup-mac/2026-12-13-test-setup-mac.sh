@@ -608,7 +608,9 @@ with patch.object(runpy, "run_path", return_value=usage):
             assert calls.count(("marketplace", "upgrade")) == (0 if case == "local-source" else 2)
             assert (shared / "cache/zeroe/zeroe-agentic/revision").read_text() == "2"
             assert 'Hooks need review' in output.getvalue().splitlines()[0]
-            assert 'Trust all and continue' in output.getvalue().splitlines()[0]
+            assert 'Only the owner decides' in output.getvalue().splitlines()[0]
+            assert 'fresh Orca Codex terminal' in output.getvalue().splitlines()[0]
+            assert 'Existing chats may retain warnings' in output.getvalue().splitlines()[0]
         elif case in ("wrong-link", "nested-link", "catalog-link"):
             refused(str(home))
             assert not calls
@@ -672,13 +674,13 @@ def message(path):
     return next(line for line in path.read_text().splitlines() if line.startswith("> Set up this Mac"))
 start = message(root / "README.md")
 assert start == message(root / "docs/guide/2026-12-16-second-mac-checklist.md")
-assert all(text in start for text in ("<owner>/<repo>", "skills/setup-mac/SKILL.md", "Ask before each change"))
+assert all(text in start for text in ("<project-owner>/<project>", "<owner>/<repo>", "skills/setup-mac/SKILL.md", "Ask before each change"))
 text = (skill / "SKILL.md").read_text()
 assert all(word in text for word in ("claude plugin install", "--codex-kit", "all Codex sessions", "--starter --recheck"))
 PY
 then ok; else bad "the download and both guides start from the same message"; fi
-check "setup offers two cards and verifies the project chat" 'grep -q "exactly two cards" "$HERE/SKILL.md" && grep -q "Verify both bots, the project chat" "$HERE/SKILL.md"'
-check "legacy schedule and bot removal stay with the owner" 'grep -q "owner disable the old schedule" "$HERE/SKILL.md" && grep -q "kit never performs either removal" "$HERE/SKILL.md"'
+check "only requested bot in private Home" 'grep -q "/project-bot create" "$HERE/SKILL.md" && grep -q "no owner request" "$HERE/SKILL.md"'
+check "legacy handover keeps one manager" 'grep -q "owner pause the old schedule" "$HERE/SKILL.md" && grep -q "incumbent hand over the existing run" "$HERE/SKILL.md"'
 
 echo "setup-mac: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Preview and, with permission, refresh the installed Zeroe kits and bot instructions."""
+"""Preview and, with permission, refresh the installed Zeroe kits. Leave bots unchanged."""
 import argparse
 import hashlib
 import json
@@ -354,17 +354,6 @@ def apply_codex(change):
                                    verify=lambda: verify(change))
 
 
-def bot_install(kit, preview=False):
-    if not shutil.which("orca"):
-        return None, "Orca is unavailable. No bot instructions changed."
-    script = kit.root / "skills/setup-mac/2026-12-14-bots.py"
-    command = [sys.executable, "-I", str(script), "install", "--shared"]
-    rc, out = setup.run(command + (["--dry-run"] if preview else []))
-    if rc == 3 and out.startswith("REFUSED: Orca did not answer"):
-        return None, out.strip()
-    return rc == 0 and not re.search(r"^(left|skip):", out, re.M), out.strip()
-
-
 def preview(changes):
     shown = set()
     for change in changes:
@@ -392,7 +381,7 @@ def preview(changes):
                 if note not in shown:
                     print("- " + note)
                     shown.add(note)
-    print("Back up and refresh the changed kits, then refresh existing bots' kit instructions.")
+    print("Back up and refresh the changed kits. Bots and trust stay unchanged.")
 
 
 def main(argv):
@@ -421,35 +410,15 @@ def main(argv):
             print("A kit update is available. Use setup-mac update.")
         return 0
     todo = [c for c in changes if c.different or c.move]
-    # A previous tool update may have finished while Orca was offline. Repair
-    # the bots independently, using the same source preference as a full update.
-    repair = None
-    bot_plan = ""
-    if changes and not todo and not failed:
-        kit = changes[0].kit
-        ok, bot_plan = bot_install(kit, preview=True)
-        if ok is None and args.check:
-            print("Orca is unavailable, so the bots were not checked. Open Orca and check again.")
-        elif re.search(r"^would (write|update):", bot_plan, re.M):
-            repair = kit
-        elif not ok:
-            print(bot_plan)
-            return 1
-    if not todo and not repair:
+    if not todo:
         if changes:
             print("Up to date. " + ", ".join("%s %s" % (c.kit.tool, c.kit.label()) for c in changes))
         elif not failed:
             print("No installed kit found. Use setup-mac first.")
         return int(failed)
-    if repair:
-        print("Only the bot instructions need a refresh.")
-        print(bot_plan)
-    else:
-        preview(changes)
-        if args.check:
-            print("The bots were not checked. Open Orca before applying the kit changes.")
-    approval = hashlib.sha256(repr((todo, repair, bot_plan)).encode()).hexdigest()[:16]
-    if todo and stop_for_sessions(todo):
+    preview(changes)
+    approval = hashlib.sha256(repr(todo).encode()).hexdigest()[:16]
+    if stop_for_sessions(todo):
         return 0 if args.check else 1
     if args.check:
         print("Preview ID " + approval)
@@ -462,7 +431,7 @@ def main(argv):
         if sys.stdin.readline().strip().lower() != "yes":
             print("Nothing changed.")
             return 0
-    done = {}
+    done = set()
     for change in todo:
         kit = change.kit
         try:
@@ -470,7 +439,7 @@ def main(argv):
                 failed = True
                 break
             after = (apply_codex if kit.tool == "Codex" else apply_claude)(change)
-            done[kit.tool] = after
+            done.add(kit.tool)
             print("%s updated to %s." % (kit.tool, after.label()))
         except ERRORS as exc:
             failed = True
@@ -481,19 +450,11 @@ def main(argv):
                       "Could not verify rollback. Check the %s kit." % kit.tool)
             except ERRORS:
                 print("Could not verify rollback. Check the %s kit." % kit.tool)
-    if done or repair:
-        ok, report = bot_install(repair or done.get("Claude") or done["Codex"])
-        print(report)
-        if not ok:
-            print("Check the bot instructions above and retry setup-mac update.")
-            failed = True
     if "Claude" in done:
         print("Restart Claude Code with `claude --dangerously-skip-permissions`.")
     if "Codex" in done:
         print("Open one new Codex session with `codex --dangerously-bypass-approvals-and-sandbox`.")
-        # Codex fingerprints the installed plugin bundle, including changes outside hooks/.
-        print('After every Codex kit update, at "Hooks need review", read the list and choose '
-              '"Trust all and continue" only if you trust every hook.')
+        print(setup.CODEX_REVIEW)
     return int(failed)
 
 
