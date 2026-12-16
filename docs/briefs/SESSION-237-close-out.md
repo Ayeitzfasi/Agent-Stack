@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-17 · **Brief:** [BRIEF-session-237-stop-hook-trust.md](./BRIEF-session-237-stop-hook-trust.md) · **Branch:** `session-237-kit678-stop-hook-trust`
 **Disposition:** **DONE**, not merged yet. The setup scope is complete. The Home failure remains unexplained.
-**PR:** Pending
+**PR:** #18 — "fix(setup-mac): protect shared Codex installs and check Stop evidence"
 **Effort:** Not measured. The worker has no reliable combined time and usage record.
 
 ## What changed
