@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-17 · **Brief:** [BRIEF-session-235-codex-hook-safeguards.md](./BRIEF-session-235-codex-hook-safeguards.md) · **Branch:** `session-235-kit674-codex-hook-safeguards`
 **Disposition:** **PARTIAL**, not merged yet. Phase one only. All hooks intact.
-**PR:** Pending
+**PR:** #11 — "Prove Codex safeguards with kit hooks intact"
 **Effort:** Not measured. No session totals available.
 
 ## What changed
