@@ -31,7 +31,7 @@ Codex may skip a bundled hook pending approval. The shared instructions remain a
 | Write and Edit | Use `apply_patch` for file changes. |
 | `/zeroe-agentic:zeroe-ledger open`, or another kit skill call | Use `/skills` or `$` to select the namespaced skill. For example, use `$zeroe-agentic:zeroe-ledger open`. In a dispatched task, read and follow the installed `SKILL.md` if the skill body was not provided. [OpenAI skill invocation](https://learn.chatgpt.com/docs/build-skills) |
 | `${CLAUDE_PLUGIN_ROOT}` in skill Markdown | Codex exposes the skill's installed path and leaves the variable in the Markdown literal. Resolve bundled helpers from that path. The plugin root is above `skills/<name>/SKILL.md`. When working on the kit itself, use the files in the task checkout. |
-| `Agent` and the four reviewer definitions in `agents/` | Reviews are available when the owner or coordinator asks. Both clients use green CI and merge-check for a merge. |
+| `Agent` and the four reviewer definitions in `agents/` | Reviews are available when the owner or coordinator asks. Both clients require green CI on the exact head. In a repo with a coordinator run, the coordinator also runs merge-check. Without a run, hands-on sessions follow core rule 8. |
 | `AskUserQuestion` in an interactive workflow, or an Orca action | In an Orca dispatch, use the dispatch's `orca orchestration` commands. Use `ask` for a blocking question, `task-update` for allowed progress, and `worker_done` once when done. The coordinator owns dispatch, review comments and merge. |
 
 All 24 kit skills appeared in the installed inventory. Discovery does not verify the workflows that depend on another runtime or service.
