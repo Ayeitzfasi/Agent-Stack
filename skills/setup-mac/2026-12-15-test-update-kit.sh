@@ -1,7 +1,8 @@
 #!/bin/sh
-# Real local Git history. The CLIs, bot list, process list and homes all belong to this test.
+# Real local Git history. The CLIs, process list and homes all belong to this test.
 set -eu
 exec python3 -I - "$(dirname "$0")" <<'PY'
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from unittest.mock import patch
 
 here = Path(sys.argv[1]).resolve()
 script = here / "2026-12-15-update-kit.py"
@@ -24,17 +26,12 @@ repo = home / "source"
 tool = Path(sys.argv[0]).name
 args = sys.argv[1:]
 if tool == "ps":
-    print("45 /Applications/Orca/codex" if os.getenv("OPEN") else "46 unrelated")
+    print(os.getenv("OPEN", "unrelated"))
     sys.exit()
-if tool != "orca" or os.getenv("LOG_ORCA"):
-    with (home / "calls").open("a") as log:
-        print(tool, *args, file=log)
+with (home / "calls").open("a") as log:
+    print(tool, *args, file=log)
 if tool == "orca":
-    if os.getenv("CLOSED"):
-        sys.exit("no connection")
-    if os.getenv("BAD_LIST"):
-        sys.exit(0)
-    print('[{"name":"orchestrator"},{"name":"pm-app"}]')
+    sys.exit("unexpected Orca call")
 elif tool == "claude":
     base = home / ".claude/plugins"
     if args[1] == "marketplace":
@@ -115,6 +112,89 @@ def snapshot():
 def calls():
     return (home / "calls").read_text() if (home / "calls").exists() else ""
 
+def fixture_bundle(root):
+    # Codex 0.178.0 plugin_fingerprint.rs for our ordinary files and directories only.
+    h = hashlib.sha256(b"codex-plugin-bundle-v1")
+    def visit(path):
+        if path.name in ("__pycache__", ".venv") or path.name.endswith((".pyc", ".egg-info")):
+            return
+        name = os.fsencode(path.relative_to(root)) if path != root else b""
+        h.update(len(name).to_bytes(8, "little") + name)
+        if path.is_dir():
+            h.update(b"directory")
+            for child in sorted(path.iterdir()):
+                visit(child)
+        else:
+            data = path.read_bytes()
+            h.update(b"file" + len(data).to_bytes(8, "little") + data)
+    visit(root)
+    return "sha256:" + h.hexdigest()
+
+def stop_checks():
+    path = str(cache / "hooks/hooks.json")
+    approved = fixture_bundle(cache)
+    def listing(bundle):
+        hooks = [dict(pluginId="zeroe-agentic@zeroe", source="plugin", sourcePath=path,
+                      eventName=event, displayOrder=i, enabled=True, handlerType="command",
+                      trustStatus="trusted", currentHash="sha256:" + str(i)*64 + "/" + bundle)
+                 for i, event in enumerate(("sessionStart", "sessionStart", "sessionEnd", "stop"))]
+        return dict(cwd=str(home), hooks=hooks, errors=[], warnings=[])
+    result = dict(eventName="stop", source="plugin", sourcePath=path, handlerType="command",
+                  displayOrder=3, scope="turn", status="completed", entries=[])
+    evidence = dict(before=listing(approved), after=listing(approved),
+                    hook=dict(method="hook/completed", params=dict(threadId="private-thread",
+                              turnId="private-turn", run=result)),
+                    turn=dict(method="turn/completed", params=dict(threadId="private-thread",
+                              turn=dict(id="private-turn", status="completed"))))
+    def expect(data, label, message="unverified", code=1):
+        before = snapshot()
+        run("--check-stop", yes=data if isinstance(data, str) else json.dumps(data), code=code)
+        check(message in out and "private" not in out and str(home) not in out and approved not in out
+              and snapshot() == before, "offline, redacted and read-only: " + label)
+    expect(evidence, "matching turn", "completed on this turn only", 0)
+    expect({"before": evidence["before"]}, "discovery alone")
+    expect("private malformed", "invalid JSON")
+    expect(" " * 65537, "over limit")
+    for key, val in (("sourcePath", "/private/other/hooks/hooks.json"), ("eventName", "sessionStart"),
+                     ("displayOrder", 4)):
+        with patch.dict(result, {key:val}):
+            expect(evidence, "wrong " + key)
+    for field in ("threadId", "turnId"):
+        with patch.dict(evidence["hook"]["params"], {field:"another"}):
+            expect(evidence, "different " + field)
+    with patch.dict(evidence["turn"]["params"]["turn"], status="interrupted"):
+        expect(evidence, "interrupted turn")
+    with patch.dict(evidence["after"], cwd="/private/another"):
+        expect(evidence, "different folder", "Discovery changed")
+    with patch.dict(evidence["after"], errors=[{"message":"private error"}]):
+        expect(evidence, "listing error")
+    with patch.dict(result, status="failed", entries=[dict(kind="error",
+                    text="private plugin contents changed; hook approval required")]):
+        expect(evidence, "trusted listing but rejected Stop", "problem at execution")
+    stop = evidence["before"]["hooks"][-1]
+    for status in ("untrusted", "modified"):
+        with patch.dict(stop, trustStatus=status):
+            expect(evidence, status, "approval gap")
+    with patch.dict(stop, enabled=False):
+        expect(evidence, "disabled hook")
+    with patch.dict(stop, currentHash=""):
+        expect(evidence, "missing hash")
+    with patch.dict(evidence["before"], hooks=[stop] * 4):
+        expect(evidence, "duplicate Stop")
+    assert fixture_bundle(cache) == approved
+    put(cache / "__pycache__/fixture.pyc", "ignored")
+    check(fixture_bundle(cache) == approved, "bytecode excluded")
+    for file in (".git/FETCH_HEAD", ".DS_Store", "note"):
+        put(cache / file, "private change")
+        current = fixture_bundle(cache)
+        before = snapshot()
+        check(current != approved and "Up to date" in run("--check") and "Stop unverified" in out
+              and snapshot() == before,
+              file + " can change the bundle at the same HEAD")
+        with patch.dict(evidence, after=listing(current)):
+            expect(evidence, "changed " + file, "Discovery changed")
+        approved = current
+
 for case in ("Claude", "Codex", "both", "prod", "Claude fails", "Codex fails", "local", "older"):
     with tempfile.TemporaryDirectory(prefix="kit update ") as folder:
         home = Path(folder).resolve()
@@ -161,16 +241,19 @@ for case in ("Claude", "Codex", "both", "prod", "Claude fails", "Codex fails", "
                 '[plugins."zeroe-agentic@zeroe"]\nenabled = true\n' % ("local" if local else "git", source))
             initial = config.read_bytes()
         soul = home / ".orca/bots/orchestrator/SOUL.md"
-        soul.parent.mkdir(parents=True)
-        legacy = soul.parent.parent / "pm-app/SOUL.md"
-        put(legacy, "<!-- zeroe-agentic bot: project-manager, kit old. keep -->")
-        original = legacy.read_bytes()
+        for name in ("orchestrator", "knowledge", "pm-app", "custom"):
+            folder = soul.parent.parent / name
+            put(folder / "SOUL.md", "Owner edit\n<!-- zeroe-agentic bot: %s, kit old. keep -->\n" % name)
+            put(folder / "MEMORY.md", "private notes")
+            put(folder / "chat.json", '{"id":"home"}')
+        put(home / ".zeroe-agentic/profile.json", '{"trustedBots":["custom"]}')
+        put(home / ".zeroe-agentic/coordinator/existing/state.json", '{"run_id":"existing"}')
         put(repo / "note", "after")
         if case == "both":
             put(repo / "hooks/hooks.json", "after")
-        shutil.copytree(here.parents[1] / "bots", repo / "bots")
-        f = here / "2026-12-14-bots.py"
-        put(repo / f.relative_to(here.parents[1]), f.read_text())
+        # Even a target containing an older shared installer must not be invoked.
+        put(repo / "skills/setup-mac/2026-12-14-bots.py",
+            "from pathlib import Path\n(Path.home() / 'bot-install').touch()")
         if case != "local":
             git("add",".")
             git("commit","-qm","Make setup easier (#42)")
@@ -204,15 +287,15 @@ for case in ("Claude", "Codex", "both", "prod", "Claude fails", "Codex fails", "
         changed = [str(p) for p in before.keys() | after.keys() if before.get(p) != after.get(p)]
         check("Preview ID" in preview and not changed, case + " preview leaves the home untouched" + (str(changed) if changed else ""))
         if case == "both":
-            offline = run("--check", CLOSED="1")
-            check("bots were not checked" in offline and "Preview ID" in offline and snapshot() == before,
-                  "pending kit updates explain that bots were not checked")
+            check("Bots and trust stay unchanged" in preview, "preview excludes bot edits")
             check("to prod" not in preview, "a prod tag alone keeps both clients on main")
             check(preview.count("Make setup easier (#42)") == 1 and "Welcome new users (#43)" in preview,
                   "both GitHub merge title forms, shown once")
             check("setup-mac update" in run("--hint") and len(out.splitlines()) == 1, "one welcome line")
-            check("close all Codex" in run(yes="yes", OPEN="1", code=1) and snapshot() == before,
+            check("close all Codex" in run(yes="yes", OPEN="/private folder/codex", code=1) and snapshot() == before,
                   "open Codex session stops even Claude")
+            check("close all Codex" in run(yes="yes", OPEN="codex", code=1) and snapshot() == before,
+                  "a bare process name also stops the update")
             check("python3 -I" in run("--check", CODEX_THREAD_ID="inside", CODEX_HOME=str(account)) and "CODEX_HOME=" in out
                   and "Preview ID" not in out and snapshot() == before, "one terminal command from Codex")
             check("preview changed" in run("--approve", "stale", code=1) and snapshot() == before,
@@ -226,7 +309,7 @@ for case in ("Claude", "Codex", "both", "prod", "Claude fails", "Codex fails", "
         elif case.endswith("fails"):
             tool = case.split()[0]
             run(yes="yes", FAIL=tool, code=1)
-            check("Previous %s kit in place" % tool in out and soul.exists(), case + " reported and bots refreshed")
+            check("Previous %s kit in place" % tool in out, case + " reported")
             if tool == "Claude":
                 check((base / "marketplaces/zeroe/version").read_text() == "old" and
                       all(p.read_bytes() == before[p.relative_to(home)][1] for p in (installed, settings, known))
@@ -235,50 +318,34 @@ for case in ("Claude", "Codex", "both", "prod", "Claude fails", "Codex fails", "
                 check(config.read_bytes() == initial and (store / "version").read_text() == "old"
                       and (cache / "note").read_text() == "before" and env["TARGET"][:12] in installed.read_text(),
                       "Codex rollback keeps Claude")
-            continue
         else:
-            run(yes="yes", LOG_ORCA="1")
-        check(legacy.read_bytes() == original and "pm-app" not in out,
-              case + " leaves the legacy bot alone")
-        check(soul.exists() and "zeroe-agentic bot:" in soul.read_text(), case + " uses the new bot instructions")
+            run(yes="yes")
+        private = lambda files: {p:v for p,v in files.items() if p.parts[0] in (".orca", ".zeroe-agentic")}
+        check(private(snapshot()) == private(before) and not (home / "bot-install").exists()
+              and "orca " not in calls(), case + " never calls a bot installer or touches bots, trust or runs")
+        if case.endswith("fails"):
+            continue
         check(("Restart Claude" in out) == installed.exists() and ("one new Codex" in out) == config.exists(),
               case + " only the affected tools need a restart")
         last = out.splitlines()[-1]
-        check(("Hooks need review" in last and "Trust all and continue" in last) == config.exists(),
+        check(("Hooks need review" in last and "fresh Orca Codex terminal" in last and\
+               "Only the owner decides" in last and "Existing chats" in last) == config.exists(),
               case + " ends every Codex update with hook review, even without hook edits")
         if case == "both":
             check((account / "plugins").is_symlink() and (cache / "note").read_text() == "after",
                   "find an Orca account from Claude and preserve the shared link")
             log = calls()
-            check(log.index("claude plugin update") < log.index("codex plugin add") < log.index("orca bot list"),
-                  "Claude then Codex then bots")
+            check(log.index("claude plugin update") < log.index("codex plugin add"),
+                  "Claude then Codex")
         if case == "local":
             check("marketplace upgrade" not in calls() and config.read_bytes() == initial and
                   (cache / "note").read_text() == "after", "keep local and refresh without a commit")
         before = snapshot()
         check("Up to date" in run(yes="yes") and len(out.splitlines()) == 1 and not run("--hint")
               and snapshot() == before, case + " repeat is silent except for one current line")
-        if case == "both":
-            offline = run("--check", CLOSED="1")
-            check(all(tool + " " + env["TARGET"][:12] in offline for tool in ("Claude", "Codex"))
-                  and "bots were not checked" in offline and "Preview ID" not in offline and snapshot() == before,
-                  "current kits report both versions when Orca is closed")
-            check("Orca did not answer" in run(yes="yes", CLOSED="1", code=1) and snapshot() == before,
-                  "closed Orca still blocks actual bot refresh")
-            check("not JSON" in run("--check", BAD_LIST="1", code=1), "bad bot data is still an error")
-            memory = soul.with_name("MEMORY.md")
-            chat = soul.with_name("chat.json")
-            put(memory, "remember")
-            put(chat, '{"id":"project"}')
-            original = soul.read_text()
-            put(soul, re.sub(r", kit [^.]+\. Setup", ", kit old. Setup", original))
-            before = snapshot()
-            preview = run("--check")
-            check("would update: orchestrator" in preview and snapshot() == before,
-                  "current tools still preview stale bot instructions")
-            run("--approve", re.search(r"Preview ID (\w+)", preview)[1])
-            check(soul.read_text() == original and memory.read_text() == "remember"
-                  and chat.read_text() == '{"id":"project"}' and "Restart" not in out,
-                  "bot-only repair preserves chats and memory without reinstalling")
+        check("Up to date" in run("--check") and "Preview ID" not in out and snapshot() == before,
+              case + " no bot-only repair or install on repeat")
+        if case == "Codex":
+            stop_checks()
 print("kit update: %d passed, 0 failed" % passed)
 PY

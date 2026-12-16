@@ -937,10 +937,31 @@ def codex_install_transaction(binary, home, scratch, requested, ctx, rpc, stores
             return verify()
 
 
+CODEX_REVIEW = ('In a fresh Orca Codex terminal on the intended account, check for "Hooks need review". '
+                'Only the owner decides after reading every action. Keep hooks active. '
+                'Existing chats may retain warnings. Verify a completed turn with a successful Zeroe Stop '
+                'in the affected Home. If Stop fails after review, pause and investigate before approving again.')
+
+
+def codex_busy():
+    """Look across accounts without requesting arguments or exposing process details."""
+    if os.environ.get("CODEX_THREAD_ID"):
+        return True
+    rc, names = run(["ps", "-ww", "-U", str(os.getuid()), "-o", "comm="], stderr=subprocess.DEVNULL)
+    if rc != 0 or not names.strip():
+        raise Refused("Cannot check for open Codex sessions. Check that ps works and try again.")
+    return any(re.search(r"(?:^|/)codex$", name.strip(), re.I) for name in names.splitlines())
+
+
+def require_idle_codex():
+    if codex_busy():
+        raise Refused("Finish or close all Codex sessions across accounts before changing the shared kit.")
+
+
 def install_codex_kit(explicit, ctx, source=None):
-    print('Before updating, finish or close Codex sessions on all accounts sharing this cache. '
-          'After the update, open one new session. At "Hooks need review", read the list and '
-          'choose "Trust all and continue" if you trust every hook.', flush=True)
+    print("Before installing or updating, close all Codex sessions across accounts, including bots. "
+          + CODEX_REVIEW, flush=True)
+    require_idle_codex()
     usage = runpy.run_path(str(USAGE_PY))
     home, why = usage["orca_codex_home"](explicit)
     if home is None:
@@ -948,7 +969,7 @@ def install_codex_kit(explicit, ctx, source=None):
     requested = codex_install_source(ctx, source) if source is not None else None
     binary = usage["codex_paths"](runtime_override=False)["binary"] or account_codex(home)
     refresh_codex_kit(binary, home, requested, ctx, usage)
-    print("Codex kit installed and enabled. Open one new Orca Codex session to review the hooks.")
+    print("Codex kit installed and enabled. Review hooks before returning to the same Home.")
     return 0
 
 
@@ -965,6 +986,8 @@ def refresh_codex_kit(binary, home, requested, ctx, usage, *, move=False, verify
 
             def rpc(*calls):
                 return usage["codex_app_server"](binary, str(tmp), str(home), *calls)
+            # Setup locks coordinate installers. They cannot prevent a new Codex session.
+            require_idle_codex()
             return codex_install_transaction(binary, home, tmp, requested, ctx, rpc,
                                              ((catalog, tmp), (cache, cache_tmp)), move=move, verify=verify)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:

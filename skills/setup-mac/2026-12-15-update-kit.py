@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Preview and, with permission, refresh the installed Zeroe kits and bot instructions."""
+"""Preview and, with permission, refresh the installed Zeroe kits. Leave bots unchanged."""
 import argparse
 import hashlib
 import json
@@ -258,13 +258,6 @@ def titles(log):
     return result
 
 
-def open_sessions():
-    rc, out = setup.run(["ps", "-U", str(os.getuid()), "-o", "pid=,comm="])
-    if rc != 0:
-        raise Refused("Cannot check for open Codex sessions. Check that ps works and try again.")
-    return [line.split()[0] for line in out.splitlines() if re.search(r"(?:\s|/)codex$", line, re.I)]
-
-
 def terminal_command():
     args = []
     for name in ("CODEX_HOME", "CLAUDE_CONFIG_DIR"):
@@ -277,11 +270,9 @@ def stop_for_sessions(changes):
     inside = os.environ.get("CODEX_THREAD_ID")
     if not inside and not any(c.kit.tool == "Codex" for c in changes):
         return False
-    sessions = open_sessions()
-    if not inside and not sessions:
+    if not setup.codex_busy():
         return False
-    print("Finish or close all Codex sessions across accounts before updating%s." %
-          (" (processes %s)" % ", ".join(sessions) if sessions else ""))
+    print("Finish or close all Codex sessions across accounts before updating.")
     print("Updating can lock out an open session. Then run this in Terminal:")
     print(terminal_command())
     return True
@@ -354,17 +345,6 @@ def apply_codex(change):
                                    verify=lambda: verify(change))
 
 
-def bot_install(kit, preview=False):
-    if not shutil.which("orca"):
-        return None, "Orca is unavailable. No bot instructions changed."
-    script = kit.root / "skills/setup-mac/2026-12-14-bots.py"
-    command = [sys.executable, "-I", str(script), "install", "--shared"]
-    rc, out = setup.run(command + (["--dry-run"] if preview else []))
-    if rc == 3 and out.startswith("REFUSED: Orca did not answer"):
-        return None, out.strip()
-    return rc == 0 and not re.search(r"^(left|skip):", out, re.M), out.strip()
-
-
 def preview(changes):
     shown = set()
     for change in changes:
@@ -392,16 +372,81 @@ def preview(changes):
                 if note not in shown:
                     print("- " + note)
                     shown.add(note)
-    print("Back up and refresh the changed kits, then refresh existing bots' kit instructions.")
+    print("Back up and refresh the changed kits. Bots and trust stay unchanged.")
+
+
+def listed_stop(row):
+    """One hooks/list data row. Never open a path supplied as evidence."""
+    hooks = [h for h in row["hooks"] if h.get("pluginId") == PLUGIN]
+    expected = ["sessionEnd", "sessionStart", "sessionStart", "stop"]
+    if (row["errors"] != [] or row["warnings"] != [] or not row["cwd"].startswith("/")
+            or sorted(h["eventName"] for h in hooks) != expected):
+        raise ValueError()
+    stop, = (h for h in hooks if h["eventName"] == "stop")
+    path = stop["sourcePath"]
+    if not path.startswith("/") or not path.endswith("/hooks/hooks.json") or type(stop["displayOrder"]) is not int:
+        raise ValueError()
+    if any(h["source"] != "plugin" or h["sourcePath"] != path or h["enabled"] is not True
+           or h["handlerType"] != "command" for h in hooks):
+        raise ValueError()
+    if any(h["trustStatus"] in ("modified", "untrusted") for h in hooks):
+        raise Refused("Discovery reports a Zeroe approval gap. Verify the source before owner review.")
+    if any(h["trustStatus"] != "trusted" or not re.fullmatch(
+            r"sha256:[0-9a-f]{64}/sha256:[0-9a-f]{64}", h["currentHash"]) for h in hooks):
+        raise ValueError()
+    if (len({h["currentHash"].split("/")[1] for h in hooks}) != 1
+            or len({h["currentHash"] for h in hooks}) != len(hooks)):
+        raise ValueError()
+    return path, stop["displayOrder"], row["cwd"], sorted((h["eventName"], h["currentHash"]) for h in hooks)
+
+
+def check_stop():
+    """Classify supplied app-server evidence offline. A live listing can migrate legacy trust."""
+    try:
+        raw = sys.stdin.buffer.read(65537)
+        if len(raw) > 65536:
+            raise ValueError()
+        evidence = json.loads(raw)
+        before = listed_stop(evidence["before"])
+        print("Discovery reported four enabled, trusted Zeroe hooks.")
+        hook, turn = evidence["hook"], evidence["turn"]
+        h, t = hook["params"], turn["params"]
+        run = h["run"]
+        if (hook["method"] != "hook/completed" or turn["method"] != "turn/completed"
+                or not all(isinstance(h[k], str) and h[k].strip() for k in ("threadId", "turnId"))
+                or h["threadId"] != t["threadId"] or h["turnId"] != t["turn"]["id"]
+                or t["turn"]["status"] != "completed" or run["eventName"] != "stop"
+                or run["source"] != "plugin" or run["sourcePath"] != before[0]
+                or type(run["displayOrder"]) is not int or run["displayOrder"] != before[1]
+                or run["handlerType"] != "command" or run["scope"] != "turn"):
+            raise ValueError()
+        problem = run["status"] != "completed" or run["entries"] != []
+        if problem:
+            print("Zeroe Stop reported a problem at execution. Pause and investigate. "
+                  "Do not repeat approval based on this alone.")
+        if before != listed_stop(evidence["after"]):
+            raise Refused("Discovery changed across the turn. Check the account, folder and bundle.")
+        if problem:
+            return 1
+        print("The supplied evidence shows Zeroe Stop completed on this turn only.")
+        return 0
+    except Refused as exc:
+        print(exc)
+    except ERRORS:
+        print("Stop unverified. Check for missing or mismatched discovery and completed-turn evidence.")
+    return 1
 
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--check", action="store_true", help="preview only")
+    group.add_argument("--check-stop", action="store_true", help="check supplied Stop evidence on stdin offline")
     group.add_argument("--hint", action="store_true", help="one line for the welcome check")
     group.add_argument("--approve", help="apply only the preview the person agreed to")
     args = parser.parse_args(argv)
+    if args.check_stop:
+        return check_stop()
     changes, releases = [], {}
     failed = False
     for name, find in [("Claude", lambda: claude_kit(Path(setup.context(None)["claude_dir"]))),
@@ -421,35 +466,16 @@ def main(argv):
             print("A kit update is available. Use setup-mac update.")
         return 0
     todo = [c for c in changes if c.different or c.move]
-    # A previous tool update may have finished while Orca was offline. Repair
-    # the bots independently, using the same source preference as a full update.
-    repair = None
-    bot_plan = ""
-    if changes and not todo and not failed:
-        kit = changes[0].kit
-        ok, bot_plan = bot_install(kit, preview=True)
-        if ok is None and args.check:
-            print("Orca is unavailable, so the bots were not checked. Open Orca and check again.")
-        elif re.search(r"^would (write|update):", bot_plan, re.M):
-            repair = kit
-        elif not ok:
-            print(bot_plan)
-            return 1
-    if not todo and not repair:
+    if not todo:
         if changes:
-            print("Up to date. " + ", ".join("%s %s" % (c.kit.tool, c.kit.label()) for c in changes))
+            note = ". Codex Stop unverified by version check." if any(c.kit.tool == "Codex" for c in changes) else ""
+            print("Up to date. " + ", ".join("%s %s" % (c.kit.tool, c.kit.label()) for c in changes) + note)
         elif not failed:
             print("No installed kit found. Use setup-mac first.")
         return int(failed)
-    if repair:
-        print("Only the bot instructions need a refresh.")
-        print(bot_plan)
-    else:
-        preview(changes)
-        if args.check:
-            print("The bots were not checked. Open Orca before applying the kit changes.")
-    approval = hashlib.sha256(repr((todo, repair, bot_plan)).encode()).hexdigest()[:16]
-    if todo and stop_for_sessions(todo):
+    preview(changes)
+    approval = hashlib.sha256(repr(todo).encode()).hexdigest()[:16]
+    if stop_for_sessions(todo):
         return 0 if args.check else 1
     if args.check:
         print("Preview ID " + approval)
@@ -462,7 +488,7 @@ def main(argv):
         if sys.stdin.readline().strip().lower() != "yes":
             print("Nothing changed.")
             return 0
-    done = {}
+    done = set()
     for change in todo:
         kit = change.kit
         try:
@@ -470,7 +496,7 @@ def main(argv):
                 failed = True
                 break
             after = (apply_codex if kit.tool == "Codex" else apply_claude)(change)
-            done[kit.tool] = after
+            done.add(kit.tool)
             print("%s updated to %s." % (kit.tool, after.label()))
         except ERRORS as exc:
             failed = True
@@ -481,19 +507,11 @@ def main(argv):
                       "Could not verify rollback. Check the %s kit." % kit.tool)
             except ERRORS:
                 print("Could not verify rollback. Check the %s kit." % kit.tool)
-    if done or repair:
-        ok, report = bot_install(repair or done.get("Claude") or done["Codex"])
-        print(report)
-        if not ok:
-            print("Check the bot instructions above and retry setup-mac update.")
-            failed = True
     if "Claude" in done:
         print("Restart Claude Code with `claude --dangerously-skip-permissions`.")
     if "Codex" in done:
         print("Open one new Codex session with `codex --dangerously-bypass-approvals-and-sandbox`.")
-        # Codex fingerprints the installed plugin bundle, including changes outside hooks/.
-        print('After every Codex kit update, at "Hooks need review", read the list and choose '
-              '"Trust all and continue" only if you trust every hook.')
+        print(setup.CODEX_REVIEW)
     return int(failed)
 
 

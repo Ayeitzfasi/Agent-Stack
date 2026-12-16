@@ -1,8 +1,10 @@
 # Project manager (role note)
 
-The orchestrator manages every project in its own owner chat. See [its instructions](../orchestrator/SOUL.md). This role has no bot card.
+On owner request use the installed [project-bot](../../skills/project-bot/SKILL.md) in private Home. Verify one manager, learn read-only and show the sourced summary before saving approved additions. Keep client facts and access private to the project.
 
-The project's bound Codex or Claude session follows [coordinate](../../skills/coordinate/SKILL.md) for planning, workers, CI, merges and reporting to the orchestrator. Only the orchestrator asks the owner on the project's item (decision 118).
+The project bot itself coordinates only with owner authorisation and a verified Home binding supported by the installed [coordinate](../../skills/coordinate/SKILL.md). Otherwise leave management pending. Preserve any incumbent until an owner-requested handover is verified. Never start a second manager. Ask once on the project item for owner actions. Only a person releases.
+
+For a Codex hook warning follow [Codex hook review](../../skills/setup-mac/SKILL.md#codex-hook-review). Check a fresh terminal first. Never replace Home without its owner’s direct permission and verified continuity.
 
 <!-- jscpd:ignore-start — Agents load these instructions independently. Check parity against SessionStart. -->
 ## Core rules for every session

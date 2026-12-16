@@ -93,9 +93,9 @@ def check_git():
 
 
 def codex_kit():
-    fix = ("Finish or close all Codex sessions. Run `codex plugin marketplace add owner/repo` only if zeroe "
-           "is missing, then `codex plugin add zeroe-agentic@zeroe`. Open one new session. At Hooks need review, "
-           "read the list and choose Trust all and continue if you trust every hook")
+    fix = ("Check the intended account and source in skills/setup-mac/SKILL.md. "
+           "Use its Orca account shell steps only for a confirmed missing kit. "
+           "Close all Codex sessions first, including bots.")
     rc, raw = run(["codex", "plugin", "list", "--marketplace", "zeroe", "--json"], full=True)
     try:
         data = json.loads(raw) if rc == 0 else []

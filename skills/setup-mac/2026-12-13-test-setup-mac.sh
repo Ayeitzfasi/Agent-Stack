@@ -452,6 +452,7 @@ scope = install.__globals__
 usage = runpy.run_path(str(setup["USAGE_PY"]))
 home = Path.home() / usage["ORCA_CODEX_ACCOUNTS"] / case / "home"
 home.mkdir(parents=True)
+os.environ.pop("CODEX_THREAD_ID", None)
 os.environ["CODEX_HOME"] = str(home)
 shared = Path.home() / ".codex/plugins"
 shared.mkdir(parents=True)
@@ -532,10 +533,21 @@ def command(binary, target, cwd, *args):
     return {"installed": [{"pluginId": "zeroe-agentic@zeroe", "enabled": True}]}
 
 from unittest.mock import patch
+probes_seen = 0
+def processes(argv, **opts):
+    global probes_seen
+    probes_seen += 1
+    assert argv[0] == "ps" and "comm=" in argv[-1] and "args" not in argv[-1]
+    if case == "busy" or (case == "late" and probes_seen > 1):
+        return 0, "/private fixture/bin/codex\n"
+    if case == "unavailable":
+        return 1, "private fixture"
+    return 0, "46 unrelated"
+
 usage.update(codex_paths=lambda **opts: {"binary": "/scratch-runtime/codex"},
              codex_app_server=rpc)
 with patch.object(runpy, "run_path", return_value=usage):
-    with patch.dict(scope, codex_plugin_command=command):
+    with patch.dict(scope, codex_plugin_command=command, run=processes):
         def refused(path):
             try:
                 install(path, ctx)
@@ -543,13 +555,22 @@ with patch.object(runpy, "run_path", return_value=usage):
                 return
             raise AssertionError("install accepted a refused fixture")
 
-        if case.startswith("path-"):
+        if case in ("busy", "inside", "unavailable", "late"):
+            if case == "inside":
+                os.environ["CODEX_THREAD_ID"] = "fixture"
+            cache.mkdir(parents=True)
+            (cache / "revision").write_text("original")
+            refused(str(home))
+            assert not calls and not catalog.exists() and (cache / "revision").read_text() == "original"
+        elif case.startswith("path-"):
             usage["codex_paths"] = lambda **opts: {"binary": None}
             fallback = scratch_root / "App Resources/bin/codex"
             fallback.parent.mkdir(parents=True)
             os.environ["PATH"] = str(fallback.parent)
             probes = []
             def help_only(argv, **opts):
+                if argv[0] == "ps":
+                    return processes(argv, **opts)
                 assert argv[:2] == [str(fallback), "plugin"] and argv[-1] == "--help"
                 assert opts["env"]["CODEX_HOME"] == str(home)
                 probes.append(" ".join(argv[2:-1]))
@@ -608,7 +629,9 @@ with patch.object(runpy, "run_path", return_value=usage):
             assert calls.count(("marketplace", "upgrade")) == (0 if case == "local-source" else 2)
             assert (shared / "cache/zeroe/zeroe-agentic/revision").read_text() == "2"
             assert 'Hooks need review' in output.getvalue().splitlines()[0]
-            assert 'Trust all and continue' in output.getvalue().splitlines()[0]
+            assert 'Only the owner decides' in output.getvalue().splitlines()[0]
+            assert 'fresh Orca Codex terminal' in output.getvalue().splitlines()[0]
+            assert 'Existing chats may retain warnings' in output.getvalue().splitlines()[0]
         elif case in ("wrong-link", "nested-link", "catalog-link"):
             refused(str(home))
             assert not calls
@@ -654,7 +677,7 @@ assert untouched.read_text() == "keep" and guard.read_text() == "guard remains i
 assert not list(home.glob(".zeroe-kit-*"))
 PY
 }
-for case in installed codex-only missing different locked partial upgrade plugin standalone shared-locked wrong-link nested-link catalog-link local-source other-git path-ok path-old path-flags path-generic path-missing; do
+for case in busy inside unavailable late installed codex-only missing different locked partial upgrade plugin standalone shared-locked wrong-link nested-link catalog-link local-source other-git path-ok path-old path-flags path-generic path-missing; do
   if codex_fixture "$case" > "$T/codex-$case.log" 2>&1; then
     ok
   else
@@ -672,13 +695,13 @@ def message(path):
     return next(line for line in path.read_text().splitlines() if line.startswith("> Set up this Mac"))
 start = message(root / "README.md")
 assert start == message(root / "docs/guide/2026-12-16-second-mac-checklist.md")
-assert all(text in start for text in ("<owner>/<repo>", "skills/setup-mac/SKILL.md", "Ask before each change"))
+assert all(text in start for text in ("<project-owner>/<project>", "<owner>/<repo>", "skills/setup-mac/SKILL.md", "Ask before each change"))
 text = (skill / "SKILL.md").read_text()
 assert all(word in text for word in ("claude plugin install", "--codex-kit", "all Codex sessions", "--starter --recheck"))
 PY
 then ok; else bad "the download and both guides start from the same message"; fi
-check "setup offers two cards and verifies the project chat" 'grep -q "exactly two cards" "$HERE/SKILL.md" && grep -q "Verify both bots, the project chat" "$HERE/SKILL.md"'
-check "legacy schedule and bot removal stay with the owner" 'grep -q "owner disable the old schedule" "$HERE/SKILL.md" && grep -q "kit never performs either removal" "$HERE/SKILL.md"'
+check "only requested bot in private Home" 'grep -q "/project-bot create" "$HERE/SKILL.md" && grep -q "no owner request" "$HERE/SKILL.md"'
+check "legacy handover keeps one manager" 'grep -q "owner pause the old schedule" "$HERE/SKILL.md" && grep -q "incumbent hand over the existing run" "$HERE/SKILL.md"'
 
 echo "setup-mac: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

@@ -1,6 +1,6 @@
 # The agentic loop
 
-The loop follows a software development lifecycle. Each step has one owner and one output.
+The owner works with one project bot in its Home chat. The bot does the coordinator's work in the table. Existing terminal runs continue until an agreed handover.
 
 | Step | Who | Uses | Output |
 |---|---|---|---|
@@ -25,7 +25,7 @@ Step 1b is the first step that builds anything: the front end on made-up data, r
 
 The coordinator uses the lessons helper in coordinate step f for recurring findings from requested reviews. The worker reports its test and skill evaluation results in the pull request. Event rows await the context graph.
 
-Workers and coordinators may open or refresh one release pull request from `main` into `prod`. Only a person merges it. Agents never merge it, enable auto-merge, push to `prod` or deploy. After green checks on main, the loop sends its link through needs-you and the orchestrator when present.
+Workers and coordinators may open or refresh one release pull request from `main` into `prod`. Only a person merges it. Agents never merge it, enable auto-merge, push to `prod` or deploy. Only legacy terminal rounds prepare a release link. Home leaves releases to the owner.
 
 The owner can ask [design-system](../skills/design-system/SKILL.md) to create a library from current work or propose an update. The skill opens a pull request only when the profile’s `design_library` names an available checkout and repository. The owner merges it.
 
@@ -64,16 +64,24 @@ Ledger starts at step 0, not step 5: every session of a project, from its first 
 - In a repo that uses Ledger, a branch is named after its Ledger session: `session-NN-<item>-<slug>`, for example `session-07-ex2-calendar`. The coordinator names it when it makes the workspace, with `orca worktree create --branch`, then starts the worker in that workspace. The merge commit reads `Merge session NN: <item>, <title>`. Repos without Ledger keep Orca's default, `<GitHub name>/<task name>` (decision 28).
 - In the merge round, before starting more work, the coordinator releases the worker and runs [the cleanup check](../skills/coordinate/SKILL.md#f-clean-up-merged-workers). Once it confirms the branch is in `main` and the workspace is clean, remove the tab, workspace and local branch without further permission. Never use `--force`. Keep unmerged workspaces unless the owner authorizes removal.
 - The history outlives the workspace: commits and the pull request on GitHub, Orca's saved transcript, and Claude Code's session log. Session logs are not kept forever, so git, plan ticks and handoff notes stay the record of truth (decision 13).
-- When a client project ends, the coordinator's session runs `/coordinate close <run id>` (KIT-220, G40). It checks the client's contract for retention terms first, then lists every copy the run left on the Mac: its worktrees, its review and scratch folders, the coordinator's state for the run, the Claude Code transcripts of the project's sessions in every account's config folder, and the local clone. It keeps the list in the coordinator's session. The orchestrator asks once on the project item for approval of that exact list. The coordinator removes those paths only on the owner's yes, never another run's and never through a link. Internal projects skip it. The steps are in `skills/coordinate/2026-12-12-coordinate-client-closeout.md`.
+- When a client project ends, the coordinator's session runs `/coordinate close <run id>` (KIT-220, G40). It checks the client's contract for retention terms first, then lists every copy the run left on the Mac: its worktrees, its review and scratch folders, the coordinator's state for the run, the Claude Code transcripts of the project's sessions in every account's config folder, and the local clone. It keeps the list in the coordinator's session. The project manager asks once on the project item for approval of that exact list. The coordinator removes those paths only on the owner's yes, never another run's and never through a link. Internal projects skip it. The steps are in `skills/coordinate/2026-12-12-coordinate-client-closeout.md`.
 - After an interruption, check the saved project and run before continuing. Follow [coordinate](../skills/coordinate/SKILL.md) for workers. [restore-sessions](../skills/restore-sessions/SKILL.md) lists interrupted Codex and Claude Code sessions. It never reopens workers. The coordinator checks each workspace and decides whether to resume the session or start a fresh one.
 - Use the matching skill for a plain request on either tool. If none covers it, say so and help directly.
-- Scheduled rounds use the project’s saved run. Usage limits still apply. The orchestrator writes the one morning summary.
+- Scheduled rounds use the project’s saved run. Usage limits still apply. The bot writes its project summary in Home. Legacy routes keep their shared summary.
 
 ## One chat per project
 
+In its own Home chat the bot runs [coordinate](../skills/coordinate/SKILL.md) directly. Follow [Home rounds](../skills/coordinate/2026-12-17-home-chat.md) to transfer an agreed run under its existing lock. Keep the same project, queue, cursor, worker records and Ledger reservations. A blank terminal handle can belong to a live chat. Never treat it as proof that a run is free. After personal hook approval, follow the [Home refresh steps](../skills/coordinate/2026-12-17-home-chat.md#owner-requested-home-refresh-after-hook-approval) before replacing a Home. Only a verified native handover can change the saved Home ID.
+
+Start each worker from its linked item in the reserved workspace. End the turn. A worker report or an item-linked CI wake resumes the same run. Recheck ownership and actual GitHub checks on every wake. Clean up only verified merges to main. Report outcomes and any owner decision on that item. No shared orchestrator or separate coordinator session participates.
+
+### Legacy terminal routes
+
+The rest of the setup and recovery instructions through Capacity and schedules apply only to existing terminal routes. Stop using them for a project once Home takes over.
+
 Only the orchestrator asks the owner. Workers report to their coordinator, which sends required actions to the orchestrator on the verified project route. Keep one item per project or request. Only when the owner must act, ask once with `orca bot item set <n> --expected-version <v> --status needs-you --ask '<question>' --option '<choice>'`. Include where to go and what to press. Never repeat the question in chat. End the chat turn with one short statement. After the answer move the same item back to its working status.
 
-The Mac has two bots (decision 116). The owner talks to the orchestrator, the project manager for every project. Knowledge handles authorised sources. In each project's main checkout one Codex or Claude session coordinates that run. Only that bound session follows [coordinate](../skills/coordinate/SKILL.md) to plan tasks, start workers, check CI and merge. Both tools use the same procedure.
+In the legacy arrangement the Mac has two bots (decision 116). The owner talks to the orchestrator, the project manager for every project. Knowledge handles authorised sources. In each project's main checkout one Codex or Claude session coordinates that run. Only that bound session follows [coordinate](../skills/coordinate/SKILL.md) to plan tasks, start workers, check CI and merge. Both tools use the same procedure.
 
 ### Set up the project run and chat
 
