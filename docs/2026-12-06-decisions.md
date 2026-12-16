@@ -9,7 +9,7 @@ Use the original numbers when citing a rule. The [work queue](../KIT_OPEN_ITEMS.
 | 3 | Pin gstack and try monthly upgrades on a test project first. |
 | 4 | Install core, design and build-check. Defer ops and dev tools. Keep deployment tools out. |
 | 5 | Use Orca Orchestration for parallel tasks. Leave gstack crew off. |
-| 6 | A kick-off issue can identify a ready spec. Decisions 85, 104 and 116 replace the sole project-manager trigger with project chat and ticket routes. |
+| 6 | A kick-off issue can identify a ready spec. Decisions 85, 104 and 121 cover planning, tickets and the project bot’s Home chat. |
 | 7 | The coordinator merges into main under 23 and 115. A person releases. |
 | 8 | The owner controls hosting and machine choices. See 50 for organisation work. |
 | 9 | The proposed context graph uses separate D1 stores, links and Vectorize, with authorised extraction by Knowledge. |
@@ -18,7 +18,7 @@ Use the original numbers when citing a rule. The [work queue](../KIT_OPEN_ITEMS.
 | 14 | Use free Tailscale Personal on the second Mac before release. Pair the phone through Orca Relay. |
 | 15 | Use the approved awake utility on power. Leave pmset alone and disable the utility before disconnecting. |
 | 16 | Bundle each task and its record in one branch and pull request. |
-| 17 | Independent work may proceed in supervised Orca workspaces. Role settings follow 56 and 116. |
+| 17 | Independent work may proceed in supervised Orca workspaces. Role settings follow 56 and 121. |
 | 18 | Search for reusable work first and check duplication before opening a pull request. |
 | 19 | Keep gstack telemetry, automatic update checks and second-model reviews off. |
 | 20 | After merge the coordinator releases the worker and safely removes its workspace and local branch without force. |
@@ -49,7 +49,7 @@ Use the original numbers when citing a rule. The [work queue](../KIT_OPEN_ITEMS.
 | 49 | Use client material only within its authorised scope. Client repos stay read-only. Never change a real database. |
 | 50 | Move client repos to the organisation with owner decisions on access, identities and CI budget. |
 | 51 | Route risky workflow changes to the owner. Other changes follow 115. |
-| 52 | The orchestrator shares capacity and priority across projects. Coordinators run projects and workers deliver tasks. See 116. |
+| 52 | Keep shared capacity limits across projects. Each project bot coordinates its own workers under 121. |
 | 53 | Check session and weekly usage before starts and during rounds. Account, credit and tool rules follow 60, 63, 77, 94 and 113–115. |
 | 54 | Track each task from discovery onward with its own brief and close-out in Ledger projects. |
 | 55 | Use super-designer for screens, prototypes and design systems. Explain interface exceptions. |
@@ -76,7 +76,7 @@ Use the original numbers when citing a rule. The [work queue](../KIT_OPEN_ITEMS.
 | 84 | Keep coordinate as one skill with shared rules delegated to their owning skills and rare paths in references. |
 | 85 | Use gstack for planning and the kit for readiness and task files. |
 | 86 | Name the design system per project and use super-designer for implementation. Keep variants, planning and motion in their assigned roles. |
-| 87 | Orchestrator and Knowledge are the two shared bots. Security and QA are roles. Decision 116 replaces project managers. |
+| 87 | Security and QA are roles. Decision 121 retires the shared bot model. Keep existing bots intact. |
 | 88 | Make a first run understandable to a new non-engineer. |
 | 89 | Offer zeroe-start until used, with the guide as its shared source. |
 | 90 | Practise on private personal setup, read released settings with a local fallback and keep release human. Decision 115 removes the review gate. |
@@ -96,17 +96,18 @@ Use the original numbers when citing a rule. The [work queue](../KIT_OPEN_ITEMS.
 | 107 | Name requested review levels light, standard and full. Decision 115 removes automatic admission rules. |
 | 108 | Verify build and CI before recording a merge as complete. Track unproved live checks separately. See 109, 115 and 119. |
 | 109 | Use an internal project for acceptance. Finish client safeguards before client work and supervise runs until overnight checks pass. Queue order supersedes wave sequencing. |
-| 110 | Bot trust is owner-controlled and local. Decisions 114–118 reserve coordinator powers for the bound session. |
-| 111 | Offer and refresh shared bots from kit definitions, preserving user edits and choices. Decision 116 retires per-project bot creation. |
+| 110 | Bot trust is owner-controlled and local. Only the bound session can coordinate under 115 and 121. |
+| 111 | Preserve user edits and choices when offering or refreshing a project bot under 121. |
 | 112 | Share skills and contributor rules across both tools. Decisions 113–117 replace the rollout, guard and sandbox requirements. |
 | 113 | Either worker can take any task, including rules and workflows. Decisions 115 and 117 remove the old handoff and review constraints. |
 | 114 | Keep secrets out of Git, respect permissions and use Orca mail. Decision 115 retires the active command guard and PASS requirement. |
 | 115 | Workers wait for CI, fix failures and report the result in `worker_done` with the pull request still open. Require one successful head check, all others successful or skipped, then merge-check.sh and a merge commit with --match-head-commit at the full SHA. Reconcile and clean up. |
-| 116 | One shared orchestrator, one chat and one bound Codex or Claude coordinator per project. Knowledge uses authorised sources. Keep old bots intact. |
+| 116 | Superseded by 121. One shared orchestrator used one chat and one bound Codex or Claude coordinator per project. |
 | 117 | Start Codex with --dangerously-bypass-approvals-and-sandbox and Claude with --dangerously-skip-permissions, including restarts. Keep hooks on and reviewers read-only. Only the owner answers trust and hook prompts. |
-| 118 | Share routing only. Workers report through coordinators. Only the orchestrator asks once on the project item, then resumes on reply. A separate bot requires an owner request plus strict isolation or separate client logins. |
+| 118 | Share routing only. Legacy workers report through their coordinator until handover. Only the orchestrator asks once on the project item, then resumes on reply. Under 121 the project bot asks once and resumes in its own Home chat. Additional bots still require an owner request and isolated access or separate client logins. |
 | 119 | Build to applicable security, QA and design standards. Include proof in the pull request. Reviews happen only on owner or coordinator request, including at release. |
 | 120 | The coordinator merge rules in 36 and 115 apply only to repos with a run. Without one, a hands-on session merges its own finished pull requests into main after green checks without asking again, subject to the owner's instructions and the exceptions in core rule 8. Other pull requests need the owner's request. Nothing changes for prod (23). |
+| 121 | One bot per project replaces 116 (owner decision, 16 Dec 2026). The owner works in that bot’s Home chat. The bot learns the project, keeps approved instructions and sourced memory locally and uses /coordinate itself to start workers, check results and merge eligible work into main under 115. No shared orchestrator or separate coordinator session. Preserve existing bots and keep one manager through handover. Only a person releases. |
 
 ## Replacement index
 
@@ -116,7 +117,7 @@ The following numbers are retired as standalone instructions. Keep them searchab
 |---|---|
 | Former 10 | 53, 112, 113 and 115 allow both tools. |
 | Former 13 | 34, 54 and 71 make the Zeroe Ledger the project record. |
-| Former 27 | 87 and 116 fold discovery into Knowledge and the discovery skill. |
+| Former 27 | The project bot uses the discovery skill under 121. |
 | Former 35 | One-time pilot sequencing ended with 80 and 109. |
 | Former 46 | 98 and 114 revised guard scope. 115 retired registration. |
 | Former 48 | 59, then 62, then 109 and the 16 December release order replace the wave sequence. |
@@ -136,7 +137,7 @@ The following numbers are retired as standalone instructions. Keep them searchab
 
 - 115 allows direct pushes to non-deploying main, prefers pull requests for CI and protects prod with pre-push. It revises 21, 23, 29, 37, 46, 98, 112 and 114. Forks, non-main targets and risky workflows go to the owner, including deploys, secrets, broader permissions, pull_request_target and unpinned outside actions.
 - 115 replaces required reviews, comments, shared locks, trial merges and repair limits in 36, 42, 45, 51, 53, 61, 73–76, 87, 90, 99, 103, 107, 108 and 113. It simplifies 95 and 100 and qualifies 22, 33, 47 and 105. Decision 119 also rules out automatic release reviews.
-- 116 replaces the project-bot model in 87 and 111. Decision 117 replaces startup limits in 40 and 97. Decision 118 revises alerts in 43 and 117 and clarifies 116.
+- 117 replaces startup limits in 40 and 97. Decision 118 revises alerts in 43 and 117. Decision 121 replaces 116 and the shared roles in 52, 87, 111 and 118. The [queue](../KIT_OPEN_ITEMS.md#one-bot-per-project) tracks the move to Home. Keep the existing run in charge until a verified handover.
 
 ## Pinned versions
 
