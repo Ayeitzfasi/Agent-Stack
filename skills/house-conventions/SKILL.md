@@ -94,8 +94,8 @@ Other stacks follow their framework's layout but keep the same split: routes, se
 This section applies in every repo, existing ones included.
 
 - Every repo has two branches that last: `main`, where work is merged and checked but not live, and `prod`, which is what goes live. A new project starts with both.
-- Prefer a pull request for CI. Direct pushes to non-deploying `main` are allowed. The coordinator merges after green CI and merge-check on the same head (decision 115).
-- Workers and coordinators may open or refresh one release pull request from `main` into `prod`. Only a person merges it. Agents never merge it, enable auto-merge, push to `prod` or deploy. Only a push to `prod` deploys. A merge into `main` deploys nothing. CI runs the tests on every pull request into either branch.
+- Prefer a pull request for CI. Direct pushes to non-deploying `main` are allowed. In a repo with a coordinator run, the coordinator merges after green CI and merge-check on the same head (decision 115). Without a run, a hands-on session follows core rule 8.
+- Workers, coordinators and hands-on sessions under core rule 8 may open or refresh one release pull request from `main` into `prod`. Only a person merges it. Agents never merge it, enable auto-merge, push to `prod` or deploy. Only a push to `prod` deploys. A merge into `main` deploys nothing. CI runs the tests on every pull request into either branch.
 - The project's `CLAUDE.md` says how it goes live, in its Production line.
 - In an existing repo where `main` deploys to production, agents do not merge. They stop at the open pull request until the owner agrees how to split it.
 - Example: the client renewal agent's deploy workflow tests every pull request and deploys only on a push to `prod`.

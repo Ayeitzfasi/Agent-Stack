@@ -244,7 +244,7 @@ A **dependency** is someone else's code the project uses, such as an npm package
 **Rules**
 - Direct pushes to `main` are allowed. Prefer pull requests for CI. Never push to `prod`.
 - One task, one branch, one pull request; the description says what changed, why and how it was checked.
-- Merge only after at least one GitHub check succeeds on the current head, all others succeed or are skipped, and merge-check routes it to the coordinator. Match the full head SHA.
+- Merge only after at least one GitHub check succeeds on the current head and all others succeed or are skipped. Match the full head SHA. In a repo with a coordinator run, merge-check must route the merge to the coordinator. Without a run, hands-on sessions follow core rule 8 and leave merges that change workflows, deploy scripts or release scripts to a person. Only a person merges into `prod`.
 - The merge is a merge commit made with `--match-head-commit <full head sha>`, so the green commit is the merged one.
 - The owner handles forks, non-main targets and workflow changes flagged by merge-check.
 - Only a person releases to production.
