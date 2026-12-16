@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -14,6 +15,7 @@ import tempfile
 from unittest.mock import patch
 
 here = Path(sys.argv[1]).resolve()
+populate = runpy.run_path(str(here / "2026-12-17-package-fixture.py"))["populate"]
 script = here / "2026-12-15-update-kit.py"
 
 # Exercise the updater as a user would. Only the other programs are stand-ins.
@@ -30,6 +32,9 @@ if tool == "ps":
     sys.exit()
 with (home / "calls").open("a") as log:
     print(tool, *args, file=log)
+root = Path(os.environ.get("CODEX_HOME", home / ".codex"))
+cache = root / "plugins/cache/zeroe/zeroe-agentic/local"
+fault = os.getenv("FAULT")
 if tool == "orca":
     sys.exit("unexpected Orca call")
 elif tool == "claude":
@@ -47,6 +52,30 @@ elif tool == "claude":
 elif args == ["app-server"]:
     for line in sys.stdin:
         request = json.loads(line)
+        if request.get("method") in ("hooks/list", "skills/list"):
+            after = (home / "added").exists()
+            key = request["method"].split("/")[0]
+            host = dict(source="user", eventName="stop", enabled=True, command="true")
+            hooks = [host, dict(host, source="plugin", pluginId="other@elsewhere")]
+            if after and fault == "other":
+                hooks[1]["enabled"] = False
+            if after and fault == "zeroe" or (cache.exists() and not (cache / ".codex-plugin").exists()):
+                hooks.append(dict(host, source="plugin", pluginId="zeroe-agentic@zeroe"))
+            skills = [dict(pluginId="zeroe-agentic@zeroe", name="zeroe-agentic:"+p.parent.name,
+                           path=str(p), enabled=True) for p in (cache / "skills").glob("*/SKILL.md")]
+            if after and skills:
+                if fault == "disabled":
+                    skills[0]["enabled"] = False
+                if fault == "missing":
+                    skills.pop()
+                if fault == "duplicate":
+                    skills.append(skills[0])
+                if fault == "path":
+                    skills[0]["path"] = str(repo / "note")
+            row = dict(cwd=request["params"]["cwds"][0], hooks=hooks, skills=skills, errors=[], warnings=[])
+            if after and fault in ("errors", "warnings"):
+                row[fault] = ["private warning"]
+            print(json.dumps(dict(id=request["id"],result=dict(data=[row]))), flush=True)
         if request.get("method") == "config/value/write":
             config = Path(os.environ["CODEX_HOME"]) / "config.toml"
             assert request["params"] == {"keyPath":"marketplaces.zeroe.ref","value":"prod","mergeStrategy":"replace"}
@@ -58,25 +87,39 @@ else:
     root = Path(os.environ["CODEX_HOME"])
     config = root / "config.toml"
     store = root / ".tmp/marketplaces/zeroe"
-    cache = root / "plugins/cache/zeroe/zeroe-agentic/local"
+    local = 'source_type = "local"' in config.read_text()
     a = args[1:-1]
     result = {}
     if a == ["marketplace","list"]:
-        local = 'source_type = "local"' in config.read_text()
         result["marketplaces"] = [{"name":"zeroe", "root":str(repo if local else store),
             "marketplaceSource":{"sourceType":"local" if local else "git",
                                  "source":str(repo) if local else "https://github.com/example/kit.git"}}] if store.exists() else []
     elif a == ["marketplace","upgrade","zeroe"]:
-        (store / "version").write_text("new")
+        shutil.rmtree(store)
+        shutil.copytree(repo, store)
         result = {"selectedMarketplaces":["zeroe"], "errors":[]}
     elif a == ["add","zeroe-agentic@zeroe"]:
-        shutil.rmtree(cache)
+        assert not cache.parent.exists()
         shutil.copytree(repo, cache)
+        (home / "added").touch()
+        if fault == "residue":
+            (cache.parent / "stale").mkdir()
+        if fault == "manifest":
+            (cache / ".codex-plugin/plugin.json").write_text("{}")
+        if fault == "hook":
+            (cache / "hooks/hooks.json").write_text("{}")
+        if fault == "content":
+            (cache / "note").write_text("unexpected")
+        if fault == "source":
+            config.write_text(config.read_text().replace("example/kit", "example/other"))
         if os.getenv("FAIL") == "Codex":
             config.write_text("partial")
             sys.exit(1)
     elif a == ["list","--marketplace","zeroe"]:
-        result["installed"] = [{"pluginId":"zeroe-agentic@zeroe","enabled":True}]
+        result["installed"] = [dict(pluginId="zeroe-agentic@zeroe", enabled=fault!="plugin",
+            installed=True, version="local", source=dict(source="local",path=str(repo if local else store)),
+            marketplaceSource=dict(sourceType="local" if local else "git",
+                                   source=str(repo) if local else "https://github.com/example/kit.git"))]
     else:
         sys.exit(2)
     print(json.dumps(result))
@@ -188,7 +231,9 @@ def stop_checks():
         put(cache / file, "private change")
         current = fixture_bundle(cache)
         before = snapshot()
-        check(current != approved and "Up to date" in run("--check") and "Stop unverified" in out
+        status = run("--check")
+        check(current != approved and ("Repair" in status if file == "note" else
+              "Up to date" in status and "unverified" in status)
               and snapshot() == before,
               file + " can change the bundle at the same HEAD")
         with patch.dict(evidence, after=listing(current)):
@@ -249,8 +294,7 @@ for case in ("Claude", "Codex", "both", "prod", "Claude fails", "Codex fails", "
         put(home / ".zeroe-agentic/profile.json", '{"trustedBots":["custom"]}')
         put(home / ".zeroe-agentic/coordinator/existing/state.json", '{"run_id":"existing"}')
         put(repo / "note", "after")
-        if case == "both":
-            put(repo / "hooks/hooks.json", "after")
+        populate(repo)
         # Even a target containing an older shared installer must not be invoked.
         put(repo / "skills/setup-mac/2026-12-14-bots.py",
             "from pathlib import Path\n(Path.home() / 'bot-install').touch()")
@@ -347,5 +391,29 @@ for case in ("Claude", "Codex", "both", "prod", "Claude fails", "Codex fails", "
               case + " no bot-only repair or install on repeat")
         if case == "Codex":
             stop_checks()
+            check("Repair" in run("--check"), "same revision Git content drift requires repair")
+            (cache / "note").write_text("after")
+            (cache / ".codex-plugin/plugin.json").unlink()
+            check("Repair" in run("--check"), "missing manifest alone requires repair")
+            (cache.parent / "old").mkdir()
+            preview = run("--check")
+            check("Repair" in preview and "same revision" in preview, "same SHA legacy and stale cache preview")
+            def protected():
+                return {p.relative_to(codex):p.read_bytes() for p in codex.rglob("*") if p.is_file()}
+            original = protected()
+            for fault in ("manifest", "hook", "content", "source", "residue", "plugin", "other",
+                          "zeroe", "missing", "duplicate", "disabled", "path", "errors", "warnings"):
+                (home / "added").unlink(missing_ok=True)
+                run(yes="yes", code=1, FAULT=fault)
+                check("Previous Codex kit in place" in out and "private warning" not in out
+                      and protected() == original and (cache.parent / "old").is_dir(),
+                      "same revision rollback on " + fault)
+            run("--approve", re.search(r"Preview ID (\w+)", preview)[1])
+            check("Codex updated" in out and not (cache.parent / "old").exists()
+                  and "Up to date" in run("--check"), "same revision clean repair and repeat")
+            cache.rename(cache.parent / "stale")
+            check("Repair" in run("--check") and "Codex updated" in run(yes="yes")
+                  and cache.is_dir(), "enabled account recovers missing local tree")
+
 print("kit update: %d passed, 0 failed" % passed)
 PY

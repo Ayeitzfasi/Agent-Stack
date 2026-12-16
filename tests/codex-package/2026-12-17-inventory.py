@@ -64,7 +64,8 @@ class Inventory:
         assert row["errors"] == row["warnings"] == catalog["errors"] == []
         found = {s["name"]: Path(s["path"]) for s in catalog["skills"]
                  if s.get("pluginId") == plugin and s["enabled"]}
-        assert found == skill_paths
+        assert found == skill_paths and len(skill_paths) == sum(
+            s.get("pluginId") == plugin for s in catalog["skills"])
         host, = [h for h in row["hooks"] if h.get("pluginId") != plugin]
         assert (host["source"], host["command"], host["eventName"], host["enabled"]) == (
             "user", "true", "stop", True)

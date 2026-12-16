@@ -26,41 +26,7 @@ ERRORS = (Refused, OSError, ValueError, TypeError, KeyError, AttributeError, Run
 SHA = re.compile(r"[0-9a-f]{12,40}")
 
 
-def git(*args, cwd=None):
-    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_OPTIONAL_LOCKS="0")
-    rc, out = setup.run(["git", *args], env=env, cwd=cwd, stderr=subprocess.DEVNULL)
-    if rc != 0:
-        raise Refused("Could not read the kit's Git history. Check Git and repository access.")
-    return out.strip()
-
-
-def revision(root):
-    if (root / ".git").is_dir():
-        return git("rev-parse", "--verify", "HEAD", cwd=root)
-    return ""
-
-
-def digest(root):
-    """Compare local copies including uncommitted files. Ignore tool housekeeping."""
-    h = hashlib.sha256()
-    for folder, dirs, files in os.walk(root, onerror=raise_error):
-        dirs[:] = sorted(d for d in dirs if d not in (".git", "__pycache__"))
-        links = [d for d in dirs if (Path(folder) / d).is_symlink()]
-        for name in sorted(files + links):
-            if name in (".git", ".DS_Store", ".orphaned_at", ".in_use") or name.endswith(".pyc"):
-                continue
-            path = Path(folder) / name
-            h.update(os.fsencode(path.relative_to(root)) + b"\0")
-            if path.is_symlink():
-                h.update(b"link" + os.fsencode(os.readlink(path)))
-            else:
-                h.update(bytes([path.stat().st_mode & 0o111]))
-                h.update(hashlib.sha256(path.read_bytes()).digest())
-    return h.hexdigest()
-
-
-def raise_error(error):
-    raise error
+git, revision, digest = setup.git, setup.revision, setup.digest
 
 
 @dataclass
@@ -74,13 +40,18 @@ class Kit:
     local: bool = False
 
     def __post_init__(self):
+        if (self.tool == "Codex" and not self.root.is_symlink()
+                and (not self.root.exists() or self.root.is_dir() and not self.local and not self.version)):
+            # An enabled account can outlive the shared cache. Never claim a matching revision.
+            self.version = "missing"
+            return
         if self.root.is_symlink() or not self.root.is_dir():
             raise Refused("Cannot find a safe installed kit folder.")
         if self.local:
             folder = Path(self.source)
             if not folder.is_absolute() or not (folder / ".claude-plugin/marketplace.json").is_file():
                 raise Refused("Cannot read the configured local kit folder.")
-            self.version = digest(self.root)
+            self.version = digest(self.root, package=self.tool == "Codex")
             return
         if not re.fullmatch(r"[\w.][\w.-]*/[\w.][\w.-]*", self.source, re.ASCII) or any(
                 p in (".", "..") for p in self.source.split("/")) or self.branch not in ("main", "prod"):
@@ -120,44 +91,16 @@ def claude_kit(home):
                entry.get("gitCommitSha") or entry["version"])
 
 
-def codex_source(config):
-    # Reading the CLI-written tables directly keeps even Codex's temp files out of --check.
-    text = config.read_text(encoding="utf-8")
-    try:
-        import tomllib
-    except ImportError:  # Apple's Python 3.9. Only the scalar forms written by Codex.
-        tables = {}
-        table = {}
-        for line in text.splitlines():
-            line = line.strip()
-            if line.startswith("["):
-                table = tables.setdefault(line, {})
-            elif "=" in line:
-                key, value = line.split("=", 1)
-                if key.strip() in ("source", "ref", "source_type", "enabled"):
-                    table[key.strip()] = value.strip()
-        if tables.get('[plugins."%s"]' % PLUGIN, {}).get("enabled") != "true":
-            return
-        return {k: json.loads(v) for k, v in tables["[marketplaces.zeroe]"].items()}
-    data = tomllib.loads(text)
-    if data.get("plugins", {}).get(PLUGIN, {}).get("enabled") is True:
-        return data["marketplaces"]["zeroe"]
-
-
 def codex_kit(home):
     config = home / "config.toml"
-    if not config.exists():
+    identity = setup.codex_identity(config)
+    if not identity:
         return
-    source = codex_source(config)
-    if not source:
-        return
+    repo, branch = identity
     root = setup.codex_store_paths(home)[2] / "local"
-    if source["source_type"] == "local":
-        return Kit("Codex", home, root, source["source"], local=True)
-    match = re.fullmatch(r"(?:https://github\.com/|git@github\.com:)(.+?)(?:\.git)?", source["source"])
-    if source["source_type"] != "git" or not match:
-        raise Refused("Expected a GitHub or local Zeroe marketplace.")
-    return Kit("Codex", home, root, match[1], source.get("ref") or "main", revision(root))
+    if root.is_symlink():
+        raise Refused("Unexpected kit cache link.")
+    return Kit("Codex", home, root, repo, branch, revision(root) if branch else "", local=not branch)
 
 
 def find_codex():
@@ -197,6 +140,7 @@ class Change:
     kit: Kit
     branch: str
     target: str
+    repair: bool = False
 
     @property
     def move(self):
@@ -204,15 +148,21 @@ class Change:
 
     @property
     def different(self):
-        return not self.target.startswith(self.kit.version)
+        return self.repair or not self.target.startswith(self.kit.version)
 
 
 def compare(kit, releases):
+    repair = False
+    if kit.tool == "Codex":
+        try:
+            setup.codex_cache(kit.root.parent, git_source=not kit.local)
+        except (Refused, FileNotFoundError):
+            repair = True
     if kit.local:
-        return Change(kit, "", digest(Path(kit.source)))
+        return Change(kit, "", digest(Path(kit.source), package=kit.tool == "Codex"), repair)
     if kit.source not in releases:
         releases[kit.source] = release(kit.source)
-    return Change(kit, *releases[kit.source])
+    return Change(kit, *releases[kit.source], repair)
 
 
 @lru_cache(maxsize=8)
@@ -281,7 +231,7 @@ def stop_for_sessions(changes):
 def verify(change):
     kit = change.kit
     after = (claude_kit if kit.tool == "Claude" else codex_kit)(kit.home)
-    if (not after or after.source != kit.source or after.branch != change.branch
+    if (not after or after.source != kit.source or after.branch != change.branch or after.local != kit.local
             or not change.target.startswith(after.version)):
         raise Refused("The installed copy does not match the preview. Check the source and try again.")
     return after
@@ -353,6 +303,9 @@ def preview(changes):
             print("%s kit %s is current." % (kit.tool, kit.label()))
             continue
         print("%s kit %s → %s %s" % (kit.tool, kit.label(), change.branch or "local", change.target[:12]))
+        if change.repair:
+            print("Repair the legacy or stale Codex cache. Replace all Zeroe kit versions from the verified "
+                  "source, even at the same revision. Expect skills only, with no Zeroe hooks.")
         if kit.local:
             print("Keep the local folder and copy its changes from %s." % kit.source)
         if change.move:
@@ -362,7 +315,7 @@ def preview(changes):
                 print("prod now holds the owner's releases. It can omit unreleased changes from main.")
             else:
                 print("There is no prod branch. The current source is main.")
-        if change.different:
+        if kit.version != "missing" and change.target != kit.version and change.different:
             newer, notes = changes_since(change)
             if newer is False:
                 print("This release is older than your installed kit. Switching will take it back to that release.")
@@ -462,13 +415,13 @@ def main(argv):
                 label = "%s kit %s" % (name, kit.label()) if kit else name
                 print("%s could not be checked. %s" % (label, exc))
     if args.hint:
-        if any(c.different and (c.kit.local or changes_since(c)[0]) for c in changes):
+        if any(c.repair or (c.different and (c.kit.local or changes_since(c)[0])) for c in changes):
             print("A kit update is available. Use setup-mac update.")
         return 0
     todo = [c for c in changes if c.different or c.move]
     if not todo:
         if changes:
-            note = ". Codex Stop unverified by version check." if any(c.kit.tool == "Codex" for c in changes) else ""
+            note = ". Skills-only Codex kit. Hook execution unverified by version check." if any(c.kit.tool == "Codex" for c in changes) else ""
             print("Up to date. " + ", ".join("%s %s" % (c.kit.tool, c.kit.label()) for c in changes) + note)
         elif not failed:
             print("No installed kit found. Use setup-mac first.")

@@ -442,6 +442,9 @@ from pathlib import Path
 import runpy
 import sys
 
+import shutil
+import subprocess
+populate = runpy.run_path(str(Path(sys.argv[1]).with_name("2026-12-17-package-fixture.py")))["populate"]
 setup = runpy.run_path(sys.argv[1])
 case = sys.argv[3]
 scratch_root = Path(sys.argv[2]) / case
@@ -477,7 +480,34 @@ if case == "standalone":
     market.write_text(saved)
 catalog, cache = (home / path for path in setup["CODEX_STORE_PATHS"])
 config = home / "config.toml"
-config.write_text('model = "chosen"\n')
+local = case == "local-source"
+root = scratch_root / "source" if local else catalog
+repo = "another/kit" if case == "other-git" else "example/kit"
+source = str(root) if local else "https://github.com/%s.git" % repo
+kind = "local" if local else "git"
+marketplace = {"sourceType":kind, "source":source}
+initial = 'model = "chosen"\n'
+enabled = (initial + '[marketplaces.zeroe]\nsource_type = "' + kind + '"\nsource = ' + json.dumps(source)
+           + '\n[plugins."zeroe-agentic@zeroe"]\nenabled = true\n')
+config.write_text(enabled if local or case == "other-git" else initial)
+git_env = dict(PATH=os.environ["PATH"], HOME=str(scratch_root), GIT_CONFIG_NOSYSTEM="1",
+               GIT_AUTHOR_NAME="Fixture", GIT_AUTHOR_EMAIL="test@example.invalid",
+               GIT_COMMITTER_NAME="Fixture", GIT_COMMITTER_EMAIL="test@example.invalid")
+
+def git(*args, cwd=None):
+    if args[0] == "ls-remote":
+        assert args[2] == source and args[3] == "refs/heads/main"
+        return git("rev-parse", "HEAD", cwd=root) + " " + args[3]
+    return subprocess.check_output(["git", *args], env=git_env, cwd=cwd, text=True).strip()
+
+def stage():
+    populate(root)
+    (root / "revision").write_text(str(refresh))
+    if not local:
+        git("init", "-q", cwd=root)
+        git("add", ".", cwd=root)
+        git("commit", "--allow-empty", "-qm", "fixture", cwd=root)
+
 untouched = home / "unrelated"
 untouched.write_text("keep")
 guard = scratch_root / "managed-guard"
@@ -489,6 +519,15 @@ fallbacks = ["OTHER.md"]
 
 def rpc(binary, cwd, target, call):
     assert target == str(home)
+    if call["method"] in ("hooks/list", "skills/list"):
+        key = call["method"].split("/")[0]
+        host = dict(source="user", eventName="stop", enabled=True, command="true")
+        if case == "fresh-hooks" and cache.exists():
+            host["pluginId"] = setup["CODEX_PLUGIN"]
+        items = [host] if key == "hooks" else [
+            dict(pluginId=setup["CODEX_PLUGIN"], name=name, path=str(path), enabled=True)
+            for name, path in setup["skill_files"](cache / "local").items()]
+        return [dict(data=[dict(cwd=cwd, errors=[], warnings=[], **{key:items})])]
     if call["method"] == "config/read":
         return [{"config": {setup["CODEX_FALLBACK_KEY"]: fallbacks}}]
     assert call["method"] == "config/value/write"
@@ -506,6 +545,7 @@ def command(binary, target, cwd, *args):
     calls.append(args[:2])
     if args == ("marketplace", "list"):
         if case == "local-source":
+            stage()
             return {"marketplaces": [{"name": "zeroe", "root": str(scratch_root / "source"),
                      "marketplaceSource": {"sourceType": "local", "source": str(scratch_root / "source")}}]}
         repo = "another/kit" if case == "other-git" else "example/kit"
@@ -515,22 +555,27 @@ def command(binary, target, cwd, *args):
     if args[:2] == ("marketplace", "add"):
         assert args[2:] == ("example/kit", "--ref", "main")
         already = catalog.exists()
+        config.write_text(enabled)
         catalog.mkdir(parents=True, exist_ok=True)
-        (catalog / "revision").write_text(str(refresh))
+        stage()
         return {"marketplaceName": "zeroe", "installedRoot": str(catalog), "alreadyAdded": already}
     if args[:2] == ("marketplace", "upgrade"):
         assert args[2:] == ("zeroe",)
-        (catalog / "revision").write_text(str(refresh))
+        stage()
         return {"selectedMarketplaces": ["zeroe"], "errors": ["unavailable"] if fail == "upgrade" else []}
     if args == ("add", "zeroe-agentic@zeroe"):
-        cache.mkdir(parents=True, exist_ok=True)
-        (cache / "revision").write_text(str(refresh))
+        assert not cache.exists()
+        shutil.copytree(root, cache / "local")
+        if case == "fresh-content":
+            (cache / "local/revision").write_text("changed")
+        config.write_text(enabled)
         if fail == "plugin":
             config.write_text("partial")
             raise setup["Refused"]("planted plugin error")
         return {}
     assert args == ("list", "--marketplace", "zeroe")
-    return {"installed": [{"pluginId": "zeroe-agentic@zeroe", "enabled": True}]}
+    return {"installed": [dict(pluginId=setup["CODEX_PLUGIN"], enabled=True, installed=True, version="local",
+                               source=dict(source="local", path=str(root)), marketplaceSource=marketplace)]}
 
 from unittest.mock import patch
 probes_seen = 0
@@ -547,7 +592,7 @@ def processes(argv, **opts):
 usage.update(codex_paths=lambda **opts: {"binary": "/scratch-runtime/codex"},
              codex_app_server=rpc)
 with patch.object(runpy, "run_path", return_value=usage):
-    with patch.dict(scope, codex_plugin_command=command, run=processes):
+    with patch.dict(scope, codex_plugin_command=command, run=processes, git=git):
         def refused(path):
             try:
                 install(path, ctx)
@@ -558,10 +603,10 @@ with patch.object(runpy, "run_path", return_value=usage):
         if case in ("busy", "inside", "unavailable", "late"):
             if case == "inside":
                 os.environ["CODEX_THREAD_ID"] = "fixture"
-            cache.mkdir(parents=True)
-            (cache / "revision").write_text("original")
+            (cache / "local").mkdir(parents=True)
+            (cache / "local/revision").write_text("original")
             refused(str(home))
-            assert not calls and not catalog.exists() and (cache / "revision").read_text() == "original"
+            assert not calls and not catalog.exists() and (cache / "local/revision").read_text() == "original"
         elif case.startswith("path-"):
             usage["codex_paths"] = lambda **opts: {"binary": None}
             fallback = scratch_root / "App Resources/bin/codex"
@@ -588,11 +633,11 @@ with patch.object(runpy, "run_path", return_value=usage):
                 if case == "path-ok":
                     assert install(str(home), ctx) == 0
                     assert set(probes) == {"marketplace list", "marketplace add", "marketplace upgrade", "add", "list"}
-                    assert (cache / "revision").read_text() == "1"
+                    assert (cache / "local/revision").read_text() == "1"
                     fail = "plugin"
                     refresh = 2
                     refused(str(home))
-                    assert (cache / "revision").read_text() == (catalog / "revision").read_text() == "1"
+                    assert (cache / "local/revision").read_text() == (catalog / "revision").read_text() == "1"
                 else:
                     try:
                         install(str(home), ctx)
@@ -611,7 +656,7 @@ with patch.object(runpy, "run_path", return_value=usage):
             refresh = 2
             assert setup["main"](args) == 0
             assert calls.count(("marketplace", "upgrade")) == 1
-            assert (cache / "revision").read_text() == "2"
+            assert (cache / "local/revision").read_text() == "2"
         elif case in ("local-source", "other-git"):
             from contextlib import redirect_stdout
             from io import StringIO
@@ -627,7 +672,7 @@ with patch.object(runpy, "run_path", return_value=usage):
             assert ("local folder" if case == "local-source" else "different Git source") in output.getvalue()
             assert ("marketplace", "add") not in calls
             assert calls.count(("marketplace", "upgrade")) == (0 if case == "local-source" else 2)
-            assert (shared / "cache/zeroe/zeroe-agentic/revision").read_text() == "2"
+            assert (shared / "cache/zeroe/zeroe-agentic/local/revision").read_text() == "2"
             assert 'Hooks need review' in output.getvalue().splitlines()[0]
             assert 'Only the owner decides' in output.getvalue().splitlines()[0]
             assert 'fresh Orca Codex terminal' in output.getvalue().splitlines()[0]
@@ -649,8 +694,9 @@ with patch.object(runpy, "run_path", return_value=usage):
             finally:
                 os.close(lock)
             assert not calls and not catalog.exists() and not cache.exists()
-        elif case == "partial":
-            fail = "config"
+        elif case in ("partial", "fresh-hooks", "fresh-content"):
+            if case == "partial":
+                fail = "config"
             refused(str(home))
             assert not catalog.exists() and not cache.exists()
         else:
@@ -665,19 +711,19 @@ with patch.object(runpy, "run_path", return_value=usage):
                 refresh = 1
             else:
                 assert install(str(home), ctx) == 0
-            assert (catalog / "revision").read_text() == (cache / "revision").read_text() == str(refresh)
+            assert (catalog / "revision").read_text() == (cache / "local/revision").read_text() == str(refresh)
             if case != "standalone":
-                assert (shared / "cache/zeroe/zeroe-agentic/revision").read_text() == str(refresh)
+                assert (shared / "cache/zeroe/zeroe-agentic/local/revision").read_text() == str(refresh)
 
 if case != "standalone":
     assert (home / "plugins").is_symlink()
 assert not list(shared.glob(".zeroe-kit-*"))
-assert config.read_text() == 'model = "chosen"\n'
+assert config.read_text() == (enabled if (cache / "local/.codex-plugin").exists() else initial)
 assert untouched.read_text() == "keep" and guard.read_text() == "guard remains in effect"
 assert not list(home.glob(".zeroe-kit-*"))
 PY
 }
-for case in busy inside unavailable late installed codex-only missing different locked partial upgrade plugin standalone shared-locked wrong-link nested-link catalog-link local-source other-git path-ok path-old path-flags path-generic path-missing; do
+for case in busy inside unavailable late installed codex-only missing different locked partial fresh-hooks fresh-content upgrade plugin standalone shared-locked wrong-link nested-link catalog-link local-source other-git path-ok path-old path-flags path-generic path-missing; do
   if codex_fixture "$case" > "$T/codex-$case.log" 2>&1; then
     ok
   else

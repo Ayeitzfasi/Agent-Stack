@@ -1,5 +1,7 @@
 """KIT-680. Synthetic marketplace and cache, real setup backup and update comparison."""
 import json
+import os
+from unittest.mock import patch
 from pathlib import Path
 import re
 import runpy
@@ -51,7 +53,7 @@ def run(root, real):
     store = home / update.setup.CODEX_STORE_PATHS[1]
     cache = store / "local"
     config = home / "config.toml"
-    config.write_text('cli_auth_credentials_store = "file"\n[marketplaces.zeroe]\n'
+    config.write_text('project_doc_fallback_filenames = ["CLAUDE.md"]\ncli_auth_credentials_store = "file"\n[marketplaces.zeroe]\n'
                       'source_type = "local"\nsource = ' + json.dumps(str(market)) +
                       '\n[plugins."' + PLUGIN + '"]\nenabled = true\n')
     host = home / "hooks.json"
@@ -118,7 +120,7 @@ def run(root, real):
     def clean():
         kit = update.codex_kit(home)
         return (events() == [] and kit.root == cache and not update.compare(kit, {}).different
-                and not (cache / build.DEFAULT).exists() and list(store.iterdir()) == [cache])
+                and (cache / build.DEFAULT).exists() and list(store.iterdir()) == [cache])
 
     select(claude)
     replace()
@@ -138,25 +140,53 @@ def run(root, real):
                                                    "version": "1.0.0", "description": "Fixture"}))
     check("portable root omission with legacy file on 0.178.0", events() == [])
     select(shared)
-    replace()
+    if inventory:
+        # Exercise the production transaction with read-only confined discovery.
+        # Only the copy operation and process list are simulated.
+        setup = update.setup
+        transaction = setup.codex_install_transaction
+
+        def plugin(binary, account, cwd, *args):
+            assert account == home and cwd == inventory.cwd
+            if args == ("add", PLUGIN):
+                assert not store.exists()
+                shutil.copytree(market, cache)
+                return {}
+            assert args in (("marketplace", "list"), ("list", "--marketplace", "zeroe"))
+            return json.loads(inventory.command("plugin", *args, "--json"))
+
+        def rpc(*calls):
+            assert all(c["method"] in ("config/read", "hooks/list", "skills/list") for c in calls)
+            return inventory.rpc(str(inventory.launch), str(inventory.cwd), str(home), *calls)
+
+        preview = update.compare(update.codex_kit(home), {})
+        stores = [(home / setup.CODEX_STORE_PATHS[0], inventory.cwd), (store, inventory.cwd)]
+        with patch.dict(os.environ, inventory.env, clear=True), patch.dict(
+                transaction.__globals__, codex_plugin_command=plugin, codex_busy=lambda: False):
+            transaction(None, home, inventory.cwd, None, {}, rpc, stores, verify=lambda: update.verify(preview))
+        check("confined inventory passes the shared transaction after legacy replacement", clean())
+    else:
+        replace()
     check("committed shipping tree keeps Claude files and returns zero",
           events() == [] and update.digest(cache / "hooks") == update.digest(claude / "hooks")
           and update.digest(cache / ".claude-plugin") == update.digest(claude / ".claude-plugin"))
     select(candidate)
     shutil.rmtree(store)
     replace()
-    check("fresh separate package returns zero with %d skills" % len(paths), clean())
+    check("fresh separate package returns zero with %d skills" % len(paths),
+          events() == [] and update.digest(market) == update.digest(cache))
+    select(shared)
     replace()
     check("same local version refresh returns zero", clean())
     select(claude)
     replace()
     (store / "obsolete").mkdir()
     (cache / "stale").write_text("old")
-    select(candidate)
+    select(shared)
     shutil.copytree(market, cache, dirs_exist_ok=True)
     check("overlay rejected despite zero because old files remain", events() == [] and not clean())
     replace()
-    check("upgrade replaces stale hooks, residue and old version", clean())
+    check("upgrade replaces residue and old version while keeping Claude definitions", clean())
     guide = market / "README.md"
     guide.write_bytes(guide.read_bytes() + b"\nFixture edit\n")
     check("updater detects unrelated content change", update.compare(update.codex_kit(home), {}).different)
@@ -165,7 +195,7 @@ def run(root, real):
     select(claude)
     replace()
     previous = update.digest(store)
-    select(candidate)
+    select(shared)
     preview = update.compare(update.codex_kit(home), {})
     try:
         with update.setup.kit_backup([(store, root)], [config], root):
