@@ -10,7 +10,8 @@ pass=0
 fail=0
 ok() { pass=$((pass + 1)); }
 bad() { fail=$((fail + 1)); echo "FAIL: $1"; }
-export HOME="$T/home" ORCA_BOTS_DIR="$T/home/bots" ZEROE_AGENTIC_DIR="$T/home/za"
+export HOME="$T/home"
+export ORCA_BOTS_DIR="$HOME/bots" ZEROE_AGENTIC_DIR="$HOME/za"
 mkdir -p "$T/bin" "$ZEROE_AGENTIC_DIR"
 printf '%s\n' '#!/bin/sh' 'echo "$*" >> "$HOME/calls"' 'exit 1' > "$T/bin/orca"
 chmod +x "$T/bin/orca"
