@@ -3,7 +3,7 @@
 **Date:** 2026-12-17 · **Mode:** autonomous · **Branch:** `session-235-kit674-codex-hook-safeguards` · **Item:** KIT-674
 
 ## Goal
-Prove the three safeguards in the KIT-674 dispatch with hooks intact. Hold future packaging changes for coordinator verification on the same pull request.
+Prove the three safeguards in the KIT-674 dispatch with hooks intact. Resume PR #11 against current main. Packaging is outside this session’s resumed scope.
 
 ## Decisions and assumptions
 - Record choices and reversals in the close-out. Use temporary fixtures for recovery and setup.
@@ -11,4 +11,4 @@ Prove the three safeguards in the KIT-674 dispatch with hooks intact. Hold futur
 
 ## Done when
 - Rule parity, fresh-process recovery, copy detection and the relevant existing suites pass. Verify the scan in the GitHub job on the exact head.
-- After verification, prove discovery, fresh setup, upgrades and preserved Claude and Orca behavior. Leave live settings and installations alone.
+- Exercise coordinate’s Home binding and safe cleanup with simulated I/O. Preserve upstream runtime protections. Route both workflows to a person.
