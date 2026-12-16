@@ -52,7 +52,7 @@ It reports each piece as **present** (there and set up), **missing**, or **diffe
 | Starter files | each file of the starter template (`templates/project/` in the kit, as it is on the kit's `main`), compared byte for byte |
 | main and prod | both branches, local and on GitHub |
 | Pre-push guard | `hooks/pre-push`, and `core.hooksPath` set to `hooks` |
-| Ledger | `.ledger/ledger.json`, and whether its Confluence mirror is on |
+| Ledger | `.ledger/ledger.json` and its Confluence mirror. If Ledger is missing, show the owner the planned "Where are we?" append to `README.md` before approval. |
 | CLAUDE.md | the worker rules, the Ledger section and, for a repo with screens, the `Design system:` line and the super-designer rule |
 | orca.yaml | Orca's per-repo settings |
 | Checks workflow | the template's checks-and-release workflow, and the repo's own workflows |
@@ -66,11 +66,12 @@ Its JSON lists `writes` (what it plans to do) and `person_steps` (what only the 
 Show the helper's table, in the four columns, with one more row for each of these:
 
 - **Old review rules.** Check `outdated_rules` even on a connected project with no planned writes. Show each file and line against the current starter, including the working rules, README, Dependabot, workflow headers and pull request template. For a confirmed owner repo offer **one** pull request for all matching kit lines. Get explicit approval for the displayed diff. Keep custom rules, commands, workflow jobs and unrelated text intact. A client repo gets a report only.
+- **Push rule conflict.** If the helper lists `push_conflicts`, show the file and line for each local ban on direct pushes to `main`. The kit allows them. Leave both rules intact for the owner to decide. Keep these lines out of the review refresh.
 - **The production hold.** If `production.hold` is true, say plainly: agents do not merge into `main` here until the owner agrees how to split `main` and `prod` (decision 23). `main` is where work is merged and checked but not live; `prod` is what goes live. The setup itself can still go ahead; only merging waits.
 - **The Ledger's mirror.** The Ledger can copy its files to Confluence (its "mirror"). It stays off (decision 82). If the repo already has it on, say so and leave it: status-sync never writes the pages it owns.
 - **Codex instructions.** Check the starter files row for `AGENTS.md`. Copy the missing pointer with the other approved files. If this repo has its own instructions or an override, read them and show any missing link to `CLAUDE.md` for the owner to resolve. Keep existing text.
 - **Confluence pages.** Skip unless requested and connected.
-- **The loop mode** (decision 103). **fast** (default) uses the short Ledger, **thorough** the full Ledger. Both use green CI and merge-check. Reviews are optional. Use the profile default unless specified and record it as the coordinator's `round-state.py init --mode <mode>` for this repo's run (or `loop.mode` in the person's profile for every new run), and say it changes later with `round-state.py set-mode <run> fast|thorough`. It writes nothing in the repo.
+- **The loop mode** (decision 103). **fast** (default) uses the short Ledger, **thorough** the full Ledger. Both use green CI and merge-check. Reviews are optional. Use the profile default (`loop.mode`) unless specified. For this run, set `MODE` and use the [full `round-state.py init` command in step 5](../../docs/2026-12-06-agentic-loop.md#set-up-the-project-run-and-chat). Change it later with `round-state.py set-mode <run> fast|thorough`. It writes nothing in the repo.
 - **The project's run and chat.** For loop work check `python3 -I "${KIT}/skills/coordinate/2026-12-06-round-state.py" runs` for the full repo. Explain Step 4 and leave schedule approval to the person.
 - **Delete branch on merge.** Read it with `gh api repos/<owner>/<repo> --jq .delete_branch_on_merge` (read-only). If it is `false`, put it on the person's list: turning it on is a GitHub setting, which only the person changes.
 
@@ -85,6 +86,7 @@ Work on a branch of its own, `setup-loop` (or the name the person gives), never 
 | `copy` | Copy that one file from `${KIT}/templates/project/` to the same path. Check first that the path is still missing; if it now exists, skip it and say so. |
 | `append` to `CLAUDE.md` | Add the missing part at the end, under its own heading. Copy the worker rules section from the template's `CLAUDE.md` (its `# Working rules` heading onward); for screens, add a `Design system: <<where the design system lives>>` line and the line `Screens are built and reviewed with super-designer (decision 35).` Never change or remove a line already there. |
 | `zeroe-ledger-bootstrap` | Run `/zeroe-ledger bootstrap`. It analyses first, creates the Ledger's own files, seeds each once from what the repo has, overwrites nothing, and writes `"mirror": { "adapter": "none" }` (decision 82). |
+| `append` to `README.md` | Bootstrap itself appends the "Where are we?" block once. Preserve all existing text and do not append it again as a separate step. |
 | `set-hooks-path` | `git config core.hooksPath hooks`, in this checkout. Only when `main` and `prod` are both on GitHub; switched on first, the pre-push hook would refuse the owner's first `prod` push. |
 | `git-init-main` | `git init -b main`, only in a folder that is not a git repo yet. |
 
@@ -112,7 +114,7 @@ Skip for a read-only check or when there is no separate Claude worker account. F
 
 ## Step 5: check again, and the summary
 
-Run the helper again. Every piece you wrote should now be present, and nothing you did not agree to may have changed: `git status --porcelain` lists only the agreed paths. Run a third time on a ready repo, it plans no writes.
+Run the helper again. The Ledger index makes `README.md` differ from the starter. Check that `git status --porcelain` lists only agreed paths and the README diff shows only the approved append to any existing text. A third run on a ready repo plans no writes.
 
 End with the summary table:
 

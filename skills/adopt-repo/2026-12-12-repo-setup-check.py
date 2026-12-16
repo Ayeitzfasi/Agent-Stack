@@ -29,12 +29,24 @@ DEFAULT_TEMPLATE = os.path.normpath(os.path.join(HERE, "..", "..", "templates", 
 
 # Pieces with a row of their own; every other template file is in "template-files".
 CLAUDE_MD = "CLAUDE.md"
+README = "README.md"
 PRE_PUSH = "hooks/pre-push"
 ORCA_YAML = "orca.yaml"
 WORKFLOW_DIR = ".github/workflows/"
 
 WORKER_RULES_HEADING = "# Working rules"
 LEDGER_HEADING = "## Project Ledger — rules of engagement"
+# Match complete rules, not conditional bans, questions or a preference for PRs.
+MAIN_ALLOWED = "Direct pushes to main are allowed"
+MAIN_BANNED = re.compile(
+    r"(?:(?:agents |workers )?(?:never|do not) push (?:directly )?to|no direct pushes to)"
+    r" main(?: or (?:to )?prod)?(?: themselves| directly)?"
+    r"|direct pushes to main are (?:forbidden|not allowed|prohibited)", re.IGNORECASE)
+OLD_GUARD = (
+    "| hooks/pre-push | Guard that stops a push to main or prod from this computer",
+    "The pre-push guard refuses a direct push to main or to prod, so ",
+    "Do it in this order: the guard refuses any push to main or prod, so ",
+)
 SCREEN_EXT = (".tsx", ".jsx", ".vue", ".svelte", ".html", ".css", ".scss", ".astro")
 HOST_FILES = ("vercel.json", "netlify.toml", "wrangler.toml", "wrangler.json", "wrangler.jsonc",
               "fly.toml", "render.yaml", "app.yaml", "firebase.json", ".vercel")
@@ -282,12 +294,29 @@ def row(piece, step, status, found, plan, you):
             "you": you}
 
 
-def old_review_lines(repo, repo_real, workflows):
+def policy_sentences(lines):
+    """Keep the line number even for a rule at the end of a longer paragraph."""
+    fenced = history = False
+    for n, line in enumerate(lines, 1):
+        if line.lstrip().startswith(("```", "~~~")):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        if line.startswith("#"):
+            history = line.lstrip("# ").lower() in ("history", "examples")
+            continue
+        if not history:
+            rule = line.strip().lstrip("-* ").replace("`", "").rstrip(".")
+            yield n, rule.split(". ")
+
+
+def rule_findings(repo, repo_real, workflows, template):
     """Known starter wording only. Report locations, never propose a file overwrite."""
     markers = {
         CLAUDE_MD: ("Coordinator review: PASS", "The review runs them too",
                     "the coordinator's independent review", "then the reviewer agents above"),
-        "README.md": ("The coordinator merges it once the checks pass and an independent review",),
+        README: ("The coordinator merges it once the checks pass and an independent review",),
         ".github/dependabot.yml": ("scripts/check.sh runs on it, it is reviewed",),
         ".github/pull_request_template.md": ("- reuse-reviewer agent:", "- security-reviewer agent:",
                                              "- qa-reviewer agent:"),
@@ -295,19 +324,33 @@ def old_review_lines(repo, repo_real, workflows):
     }
     for name in workflows:
         markers[name] = ("The coordinator merges a change to it after review", "and the design reviewer reads them")
-    hits = []
+    hits, bans = [], []
+    allows_main = False
     for name, phrases in markers.items():
-        if file_state(repo, repo_real, name, None)[0] != "present":
+        state = file_state(repo, repo_real, name, None)[0]
+        if state == "differs":
             continue
-        lines = (read_text(os.path.join(repo, name)) or "").splitlines()
-        in_rules = name != CLAUDE_MD or WORKER_RULES_HEADING not in lines
+        lines = (read_text(os.path.join(repo, name)) or "").splitlines() if state == "present" else []
+        append_rules = name == CLAUDE_MD and WORKER_RULES_HEADING not in lines
+        in_rules = name != CLAUDE_MD or append_rules
+        # Include rules that setup would copy or append, even before the first run.
+        if append_rules or (name == README and state == "missing"):
+            source = read_text(os.path.join(template, name)) or ""
+            if name == CLAUDE_MD and state == "present":
+                source = source.partition(WORKER_RULES_HEADING)[2]
+            allows_main = allows_main or any(MAIN_ALLOWED in parts for _, parts in policy_sentences(source.splitlines()))
+        if name in (CLAUDE_MD, README):
+            for n, parts in policy_sentences(lines):
+                allows_main = allows_main or MAIN_ALLOWED in parts
+                if any(MAIN_BANNED.fullmatch(s) or s.startswith(OLD_GUARD) for s in parts):
+                    bans.append("%s:%d" % (name, n))
         for n, line in enumerate(lines, 1):
             if name == CLAUDE_MD and line.startswith("#"):
                 in_rules = line == WORKER_RULES_HEADING
                 continue
             if in_rules and any(phrase in line for phrase in phrases):
                 hits.append("%s:%d" % (name, n))
-    return hits
+    return hits, bans if allows_main else []
 
 
 def check(repo, template, screens_opt, remote):
@@ -319,23 +362,28 @@ def check(repo, template, screens_opt, remote):
     special = {CLAUDE_MD, PRE_PUSH, ORCA_YAML}
     starter = template_files(template)
     wfs = [f for f in starter if f.startswith(WORKFLOW_DIR)]
-    outdated = old_review_lines(repo, repo_real, wfs)
+    outdated, conflicts = rule_findings(repo, repo_real, wfs, template)
+    ok, adapter, pages = mirror_info(repo, repo_real)
     files = [f for f in starter if f not in special and not f.startswith(WORKFLOW_DIR)]
     states = {f: file_state(repo, repo_real, f, template) for f in files}
     missing = [f for f, s in states.items() if s[0] == "missing"]
     differs = [f for f, s in states.items() if s[0] == "differs"]
+    append_readme = ok is None and file_state(repo, repo_real, README, None)[0] != "differs"
     present = len(files) - len(missing) - len(differs)
     status = "missing" if missing else ("differs" if differs else "present")
     found = "%d of %d starter files present, %d missing, %d the repo's own" % (
         present, len(files), len(missing), len(differs))
-    if missing:
+    if append_readme and README in differs:
+        plan = ("Copy only the %d missing starter files." % len(missing) if missing else "Nothing to copy.")
+        plan += " Keep existing files. See the Ledger row for the README.md append."
+    elif missing:
         plan = "Copy the %d missing files from the template. The %d that differ stay as they are." % (
             len(missing), len(differs))
-        for f in missing:
-            writes.append({"piece": "template-files", "action": "copy", "path": f})
     else:
         plan = "Nothing to copy. Files that differ are the repo's own and stay as they are." if differs \
             else "Nothing: every starter file is there."
+    for f in missing:
+        writes.append({"piece": "template-files", "action": "copy", "path": f})
     r = row("template-files", "Starter files", status, found, plan, "Nothing")
     r["files"] = {f: s[0] for f, s in states.items()}
     rows.append(r)
@@ -395,12 +443,16 @@ def check(repo, template, screens_opt, remote):
                     " ".join(plans) or "Nothing: the guard is on.", "Nothing"))
 
     # 4. The Ledger.
-    ok, adapter, pages = mirror_info(repo, repo_real)
     if ok is None:
-        rows.append(row("ledger", "Ledger", "missing", "no .ledger/ledger.json",
-                        "Run `/zeroe-ledger bootstrap`: it creates the Ledger's own files, seeds each once from what the repo has, overwrites nothing, and sets the mirror off (decision 82).",
-                        "Nothing"))
+        plan = ("Run `/zeroe-ledger bootstrap`. It creates the Ledger files, seeds each once "
+                "from the repo and leaves the mirror off (decision 82).")
         writes.append({"piece": "ledger", "action": "zeroe-ledger-bootstrap", "path": ".ledger/ledger.json"})
+        if append_readme:
+            plan += ' It appends the "Where are we?" block to README.md and changes or removes nothing else there.'
+            writes.append({"piece": "ledger", "action": "append", "path": README, "what": "Where are we?"})
+        else:
+            plan += " Leave README.md alone because it is a link or not a regular file."
+        rows.append(row("ledger", "Ledger", "missing", "no .ledger/ledger.json", plan, "Nothing"))
     elif ok != "ok":
         rows.append(row("ledger", "Ledger", "differs", ".ledger/ledger.json is " + ok,
                         "Leave it as it is; I cannot read it safely.", "Look at .ledger/ledger.json"))
@@ -491,13 +543,16 @@ def check(repo, template, screens_opt, remote):
     }
     if hold:
         person.append({"piece": "production", "action": "agree-split", "command": ""})
+    if conflicts:
+        person.append({"piece": "push-rules", "action": "resolve-push-conflict", "command": ""})
 
     counts = {"present": 0, "missing": 0, "differs": 0}
     for r in rows:
         counts[r["status"]] += 1
     return {"repo": repo_real, "template": template, "screens": screens, "git": is_git,
             "origin": has_origin, "pieces": rows, "counts": counts, "production": hold_row,
-            "writes": writes, "person_steps": person, "outdated_rules": outdated}
+            "writes": writes, "person_steps": person, "outdated_rules": outdated,
+            **({"push_conflicts": conflicts} if conflicts else {})}
 
 
 def cell(s):
@@ -510,6 +565,10 @@ def table(rep):
     for r in rep["pieces"]:
         out.append("| %s | %s: %s | %s | %s |" % (cell(r["step"]), r["status"], cell(r["found"]),
                                                   cell(r["plan"]), cell(r["you"])))
+    if rep.get("push_conflicts"):
+        out.append("| Push rule conflict | %s | These lines forbid direct pushes to `main`. "
+                   "The kit allows them. Leave both rules untouched. | Decide which rule applies. |" %
+                   cell(", ".join(rep["push_conflicts"])))
     if rep["outdated_rules"]:
         out.append("| Old review rules | %s | Offer one pull request for these lines only. "
                    "Client repos stay read-only. | Review the proposed changes first |" %

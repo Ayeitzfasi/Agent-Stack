@@ -267,16 +267,17 @@ empty templates. In the loop, `/adopt-repo` and `/new-project` run this.
      itself is taken, the role is skipped and logged as an open question. It writes each
      choice down as a decision (see "Writing a decision down").
    - On `--dry-run`, stop after the analysis.
-   Only CREATE items are written, plus the agent-context section and `.ledger/ledger.json`.
-   No existing file is overwritten, and no seed file is edited, moved or deleted.
+   Write only CREATE items, the README append, the agent-context section and `.ledger/ledger.json`.
+   Never overwrite an existing file. Apart from the README append, never edit a seed.
+   Never move or delete one.
 1. **Lock the config**: `<PREFIX>`, tier, status words, mirror adapter (`none` by
    default). Only for a publishing adapter, read its target from the repo's `CLAUDE.md`
    and its parent folders; never hard-code one.
 2. **Carry forward** the map and the draft scoreboard from the analysis.
 3. **Write only the CREATE items** from `templates/`, filled with real state:
    - both tiers: `<PREFIX>-CONTRACT.md`, `docs/<PREFIX>_BUILD_STATUS.md`,
-     `<PREFIX>_OPEN_ITEMS.md`, and the "Where are we?" block (`templates/README-index.md`)
-     in `README.md`;
+     `<PREFIX>_OPEN_ITEMS.md`. Append the "Where are we?" block from `templates/README-index.md`
+     to `README.md` without changing or removing any existing text. Skip links and non-regular files.
    - full adds: `<PREFIX>-OVERVIEW.md`, `<PREFIX>_VARIANCE_LOG.md`, `docs/briefs/.gitkeep`,
      `docs/deploy/deploy_runbook.md`, `docs/testing/testing_procedure.md`,
      `docs/bugs/bugs_log.md`, and `docs/research/` (an index from
@@ -284,8 +285,8 @@ empty templates. In the loop, `/adopt-repo` and `/new-project` run this.
    - **Seeding.** Where the map names a seed file for a role, copy its content into the
      new Ledger file once, in the Ledger's format (for example a `ROADMAP.md`'s open work
      becomes items in `<PREFIX>_OPEN_ITEMS.md`), and put the line
-     ``Seeded from `<path>` at `<commit>` `` under the file's title. Read the seed; never
-     write to it. Check afterwards that every seed file is byte-identical to before
+     ``Seeded from `<path>` at `<commit>` `` under the file's title. Seed before appending
+     the README block. Verify the append is the only README change and every other seed is byte-identical
      (`git status --porcelain -- <path>` prints nothing). The bootstrap's brief (or, with
      no session, its pull request description) logs each seeding: the role, the Ledger
      file, the seed's path and the commit. The seed is not kept in step with the Ledger
@@ -306,16 +307,17 @@ empty templates. In the loop, `/adopt-repo` and `/new-project` run this.
    through its imported `since` value. Never reconcile archive SHAs here.
    This changes a rules file. In the loop the coordinator merges the bootstrap pull
    request after green CI and merge-check on the current head (decision 115).
-5. **Write `.ledger/ledger.json`** with the full schema in `adapters/README.md`, so every
+5. **Write `.ledger/ledger.json`** using the schema and formatting in `adapters/README.md`, so every
    switch can be seen in the file: `project`, `prefix`, `slug`, `tier`, `session: 0`,
-   `"zeroeLedger": {"since": 0, "reconciled": {}}` on one line, `statusVocab`, an
+   `"zeroeLedger": { "since": 0, "reconciled": {} }` on one line, `statusVocab`, an
    optional `commit` block, `digest` (`{ "defaultWindow": "last 7 days" }`), `notify` with
    **every notifier off**, the full-tier `autonomy` block with a **version-pinned**
    `ccusage` check (resolve the version once with `npm view ccusage version`; never
    `@latest`; if that fails, seed `@latest` and log an open question to pin it), and
    `"mirror": { "adapter": "none" }` unless the gate chose another.
 6. **Do not publish on bootstrap.**
-7. **Commit** with explicit paths (`git add <paths>`, never `git add -A`), on a branch,
+7. If the project has a formatting check, run it on the files you made before committing (`npm run format:check` in the starter).
+   **Commit** with explicit paths (`git add <paths>`, never `git add -A`), on a branch,
    per the `commit` block or the repo's own git identity. The pull request follows the
    repo's merge rules.
 

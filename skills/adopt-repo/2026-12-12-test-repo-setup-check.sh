@@ -39,6 +39,7 @@ is "all seven missing" "$TMP/r1.json" 'r["counts"]["missing"]' 7
 is "none present" "$TMP/r1.json" 'r["counts"]["present"]' 0
 is "it plans to copy CLAUDE.md" "$TMP/r1.json" 'any(w["path"]=="CLAUDE.md" and w["action"]=="copy" for w in r["writes"])' True
 is "it plans the Ledger bootstrap" "$TMP/r1.json" 'any(w["action"]=="zeroe-ledger-bootstrap" for w in r["writes"])' True
+is "a missing README is copied before indexing" "$TMP/r1.json" '[w["action"] for w in r["writes"] if w["path"]=="README.md"]' "['copy', 'append']"
 is "it does not switch the guard on before prod exists" "$TMP/r1.json" 'any(w["action"]=="set-hooks-path" for w in r["writes"])' False
 is "no main yet: the person decides" "$TMP/r1.json" '[p["action"] for p in r["person_steps"]]' "['decide-main']"
 is "no production hold" "$TMP/r1.json" 'r["production"]["hold"]' False
@@ -116,8 +117,50 @@ is "no write overwrites or copies over an existing file" "$TMP/r3.json" '[w["pat
 is "CLAUDE.md differs, not missing" "$TMP/r3.json" '[p["status"] for p in r["pieces"] if p["piece"]=="claude-md"][0]' differs
 is "CLAUDE.md writes are appends only" "$TMP/r3.json" 'sorted({w["action"] for w in r["writes"] if w["path"]=="CLAUDE.md"})' "['append']"
 is "a repo with screens needs the Design system line" "$TMP/r3.json" 'any(w.get("what")=="Design system: line" for w in r["writes"])' True
-is "README.md is the repo's own and stays" "$TMP/r3.json" '[p["files"]["README.md"] for p in r["pieces"] if p["piece"]=="template-files"][0]' differs
+is "README.md is the repo's own" "$TMP/r3.json" '[p["files"]["README.md"] for p in r["pieces"] if p["piece"]=="template-files"][0]' differs
+is "one Ledger append to the existing README" "$TMP/r3.json" '[(w["piece"], w["action"], w["what"]) for w in r["writes"] if w["path"]=="README.md"]' "[('ledger', 'append', 'Where are we?')]"
+python3 -I "$CHECK" check "$R" > "$TMP/t3.txt"
+if grep -Fq 'appends the "Where are we?" block to README.md and changes or removes nothing else there' "$TMP/t3.txt" &&
+   ! grep -Fq 'stay as they are' "$TMP/t3.txt" &&
+   grep -Fq "Planned writes: $(jget "$TMP/r3.json" 'len(r["writes"])')." "$TMP/t3.txt"; then
+  ok "the plan discloses and counts the README append before approval"
+else bad "the table misstates the README change"; fi
 is "main on GitHub, prod missing: the person pushes prod" "$TMP/r3.json" '[p["action"] for p in r["person_steps"]]' "['push-prod']"
+
+echo "== 3a. local push rules before and after adding the kit's rules"
+printf '%s\n' 'Only prod deploys. Agents never push to main or prod themselves.' >> "$R/CLAUDE.md"
+cat >> "$R/README.md" <<'EOF'
+| `hooks/pre-push` | Guard that stops a push to `main` or `prod` from this computer. |
+The pre-push guard refuses a direct push to `main` or to `prod`, so every change goes through a pull request.
+Never push directly to `main`.
+Do it in this order: the guard refuses any push to `main` or `prod`, so set it up afterwards.
+Never push to prod. Prefer a pull request into main.
+Direct pushes to main are not allowed during a freeze.
+Should we forbid direct pushes to main?
+```text
+No direct pushes to main.
+```
+## History
+Direct pushes to main are forbidden.
+EOF
+report "$R" "$TMP/planned.json"
+is "only clear bans conflict with planned worker rules" "$TMP/planned.json" 'r.get("push_conflicts")' "['CLAUDE.md:4', 'README.md:2', 'README.md:3', 'README.md:4', 'README.md:5']"
+printf '%s\n' '# Working rules' >> "$R/CLAUDE.md"
+report "$R" "$TMP/local.json"
+is "no conflict without an existing or planned allowance" "$TMP/local.json" 'r.get("push_conflicts", [])' "[]"
+sed -n '/^# Working rules$/,$p' "$TEMPLATE/CLAUDE.md" | tail -n +2 >> "$R/CLAUDE.md"
+printf '%s\n' "$LEDGER_SECTION" >> "$R/CLAUDE.md"
+mkdir "$R/.ledger"; printf '{}\n' > "$R/.ledger/ledger.json"
+print_tree "$R" > "$TMP/before"
+report "$R" "$TMP/conflict.json"
+python3 -I "$CHECK" check "$R" > "$TMP/conflict.txt"
+print_tree "$R" > "$TMP/after"
+is "owner decides even after adoption" "$TMP/conflict.json" 'any(p["action"]=="resolve-push-conflict" for p in r["person_steps"])' True
+is "no rewrite or second README append" "$TMP/conflict.json" '[w for w in r["writes"] if w["path"]=="README.md" or w.get("what")=="worker rules"]' "[]"
+if grep -Fq '| Push rule conflict | CLAUDE.md:4, README.md:2, README.md:3, README.md:4, README.md:5 |' "$TMP/conflict.txt" &&
+   cmp -s "$TMP/before" "$TMP/after"; then
+  ok "the table lists each conflict and leaves both files untouched"
+else bad "missing conflict or changed local rules"; fi
 
 echo "== 4. a repo whose main deploys to production"
 R="$TMP/deploys"; newrepo "$R"; mkdir -p "$R/.github/workflows"

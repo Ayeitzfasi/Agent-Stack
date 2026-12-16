@@ -11,7 +11,7 @@
 | `playwright.config.ts` | Playwright's settings: headless Chromium, the app started on localhost (port 3100) with the seed data, a screenshot of every test in `test-results/`. |
 | `tests/e2e/` | One Playwright test per acceptance criterion. `AC-1.spec.ts` to `AC-3.spec.ts` are examples of three patterns; replace them with the project's own. |
 | `scripts/2026-12-13-sample-app.mjs` | A stand-in app, run by `npm start`, that serves the seed data and `/health`. Replace it with the real app and keep the "start" script pointing at it. |
-| `scripts/check.sh` | The project's checks. A placeholder that fails until the project fills it in. |
+| `scripts/check.sh` | Installs dependencies with `npm ci`, then runs strict TypeScript checks, ESLint, Prettier, Vitest, migration checks when applicable, `npm audit --audit-level=high` and a licence check on production dependencies. |
 | `hooks/pre-push` | Guard that stops a push to `prod` from this computer. A local backstop; see "What stops a direct push" below. |
 | `.gitignore` | Keeps the Mac's folder files, `.env` and its variants (all but `.env.example`), installed dependencies and local files out of git. |
 | `.env.example` | Every variable the app reads, each with a made-up value and a one-line comment. A `# required` comment makes `scripts/setup.sh` stop until the Mac's secrets file has that variable. |
@@ -35,7 +35,7 @@ Every project has two branches that last:
 Work reaches them like this:
 
 1. Open a pull request into `main` for CI. Once at least one check succeeds on the current head and every other check succeeds or is skipped, the coordinator runs `merge-check.sh`. It leaves owner decisions to a person and otherwise merges with `--merge --match-head-commit <full sha>`. Reviews are available on request.
-2. GitHub runs the checks on every pull request into `main` or `prod`. The checks are whatever `scripts/check.sh` runs. They run on GitHub, not on someone's laptop, so a merge does not depend on which Mac is awake.
+2. GitHub runs `scripts/check.sh` on every pull request into `main` or `prod`. These checks can pass before you add a unit test because Vitest runs with `--passWithNoTests`. Playwright end-to-end tests run in their own workflow on pull requests into `main` and pushes to `main`.
 3. Workers and coordinators may open or refresh one release pull request from `main` into `prod`. Only a person merges it. Agents never merge it, enable auto-merge, push to `prod` or deploy. After green checks, the loop lists the changes since the last release, test evidence and rollback steps there. Open the link in needs-you and follow [the checklist](docs/release-checklist.md).
 4. That merge is a push to `prod`. GitHub runs the checks again, then the deploy job.
 
@@ -45,7 +45,7 @@ A GitHub Actions workflow is a file of steps that GitHub runs on its own compute
 
 ### Fill in before the first release
 
-- `scripts/check.sh`: replace the placeholder with the project's real checks, the same command as "How to run the tests" in `CLAUDE.md`. Until then every pull request fails its checks, on purpose.
+- Add unit tests for the project's rules. If you change stacks, adapt `scripts/check.sh` and keep "How to run the tests" in `CLAUDE.md` in sync.
 - The `deploy` job in `.github/workflows/2026-12-06-checks-and-release.yml`: replace the placeholder step with the host's deploy step. Until then a push to `prod` fails and nothing goes live.
 - Secrets the deploy needs: see "Where the deploy secrets go" below.
 
