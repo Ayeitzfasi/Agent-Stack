@@ -65,11 +65,13 @@ def run(root, real):
     inventory = runtime.Inventory(root, home, update.usage["codex_app_server"]) if real else None
     claude = root / "claude"
     build.snapshot(claude)
+    (claude / build.MANIFEST).unlink()
+    (claude / build.MANIFEST).parent.rmdir()
     baseline = update.digest(claude)
     shared = build.build_candidate(root / "shared", separate=False)
     candidate = build.build_candidate(root / "separate")
     entries = list((claude / "skills").glob("*/SKILL.md"))
-    assert entries and all(("name: " + p.parent.name) in p.read_text().splitlines() for p in entries)
+    assert len(entries) == 26 and all(("name: " + p.parent.name) in p.read_text().splitlines() for p in entries)
     paths = {"zeroe-agentic:" + p.parent.name: cache / p.relative_to(claude) for p in entries}
     links = [candidate / p.parent.relative_to(claude) / link for p in entries
              for link in re.findall(r"\]\((\.[^#)]+)", p.read_text())]
@@ -120,7 +122,7 @@ def run(root, real):
 
     select(claude)
     replace()
-    check("failing control: current package registers four and fails zero", events() == FOUR)
+    check("failing control: legacy package registers four and fails zero", events() == FOUR)
     manifest = cache / build.MANIFEST
     manifest.parent.mkdir()
     metadata = read(shared / build.MANIFEST)
@@ -137,8 +139,9 @@ def run(root, real):
     check("portable root omission with legacy file on 0.178.0", events() == [])
     select(shared)
     replace()
-    check("shared-tree candidate keeps Claude files and returns zero",
-          events() == [] and (cache / build.DEFAULT).read_bytes() == (claude / build.DEFAULT).read_bytes())
+    check("committed shipping tree keeps Claude files and returns zero",
+          events() == [] and update.digest(cache / "hooks") == update.digest(claude / "hooks")
+          and update.digest(cache / ".claude-plugin") == update.digest(claude / ".claude-plugin"))
     select(candidate)
     shutil.rmtree(store)
     replace()
