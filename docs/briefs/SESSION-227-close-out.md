@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-16 · **Brief:** [BRIEF-session-227-fix-setup-problems.md](./BRIEF-session-227-fix-setup-problems.md) · **Branch:** `session-227-kit657-fix-setup-problems`
 **Disposition:** **DONE**, not merged yet. Local checks complete.
-**PR:** Pending
+**PR:** #4 — "Session 227: Disclose README changes, flag push conflicts and correct starter setup"
 **Effort:** Not measured. No session totals were available.
 
 ## What changed
