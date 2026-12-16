@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-17 · **Brief:** [BRIEF-session-241-codex-turn-check.md](./BRIEF-session-241-codex-turn-check.md) · **Branch:** `session-241-kit682-codex-turn-check`
 **Disposition:** **DONE**, not merged yet. Offline checker only.
-**PR:** Pending
+**PR:** #20 — "test(codex): verify completed turns for the hook-free kit variant"
 **Effort:** Not measured. Session totals unavailable.
 
 ## What changed
