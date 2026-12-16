@@ -71,7 +71,7 @@ Ledger starts at step 0, not step 5: every session of a project, from its first 
 
 ## One chat per project
 
-In its own Home chat the bot runs [coordinate](../skills/coordinate/SKILL.md) directly. Follow [Home rounds](../skills/coordinate/2026-12-17-home-chat.md) to transfer an agreed run under its existing lock. Keep the same project, queue, cursor, worker records and Ledger reservations. A blank terminal handle can belong to a live chat. Never treat it as proof that a run is free.
+In its own Home chat the bot runs [coordinate](../skills/coordinate/SKILL.md) directly. Follow [Home rounds](../skills/coordinate/2026-12-17-home-chat.md) to transfer an agreed run under its existing lock. Keep the same project, queue, cursor, worker records and Ledger reservations. A blank terminal handle can belong to a live chat. Never treat it as proof that a run is free. After personal hook approval, follow the [Home refresh steps](../skills/coordinate/2026-12-17-home-chat.md#owner-requested-home-refresh-after-hook-approval) before replacing a Home. Only a verified native handover can change the saved Home ID.
 
 Start each worker from its linked item in the reserved workspace. End the turn. A worker report or an item-linked CI wake resumes the same run. Recheck ownership and actual GitHub checks on every wake. Clean up only verified merges to main. Report outcomes and any owner decision on that item. No shared orchestrator or separate coordinator session participates.
 

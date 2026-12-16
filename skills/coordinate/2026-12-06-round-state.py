@@ -36,7 +36,7 @@ Commands (each prints JSON or one plain line, and says what went wrong on stderr
   get <run> <key>                       print one value (dotted path, e.g. settings.max_workers)
   lock <run> --holder TEXT [--home]     take the round lock; prints {"token", "round_log"}
                                         exit 3 when another round holds it, 2 when state is missing
-  home-bind, home-start, home-record, home-merge
+  home-bind, home-refresh, home-start, home-record, home-merge
                                         Home chat only. See 2026-12-17-home-chat.md for the steps.
   heartbeat <run> --token TOKEN         say the round holding the lock is still working, so a long
                                         round does not lose it; exit 3 when the lock is not this
@@ -819,6 +819,8 @@ def cmd_lock(a):
         held = st.get("lock")
         if (st.get("home") or st.get("pending_bind") or (held or {}).get("home")) and not a.home:
             die("This run belongs to Home. Stop the terminal round.", 3)
+        if "pending_home" in st:
+            die("Home refresh pending. Only explicit finish or cancellation can resume rounds.", 3)
         if a.home and held is not None:
             die("Home never takes over a held or stale lock. Verify the holder.", 3)
         if a.home and st.get("home"):

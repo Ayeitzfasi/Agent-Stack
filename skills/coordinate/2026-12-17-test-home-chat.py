@@ -31,6 +31,9 @@ WS = STUB / "workspaces/farewell"
 LOCK = ("lock", RUN, "--holder", "Home", "--home")
 BIND = ("home-bind", RUN, "--repo", REPO, "--repo-id", "42", "--repo-path", str(ROOT / "repo"),
         "--bot", "demo", "--chat", "home", "--handover-generation", "7", "--previous-chat", "old")
+REFRESH = ("home-refresh", RUN, "--bot-id", "bot_demo", "--previous-chat", "home",
+           "--handover-generation", "8", "--owner-approved")
+FINISH = (*REFRESH, "finish", "--chat", "next")
 START = ("home-start", RUN, "--item", "9", "--queue-file", str(QUEUE), "--branch", BRANCH, "--worktree", str(WS))
 
 
@@ -77,6 +80,15 @@ class Home(unittest.TestCase):
         self.current, self.generation, self.handle = None, 7, None
         self.refuse, self.self_chat, self.repo_id = None, True, 42
         self.item, self.usage, self.moved, self.calls = 9, True, False, []
+        self.chat = dict(id="home", home=True, closed=False, homeOf="owner", self=True)
+        self.old = dict(id="home", home=False, closed=True, reason="ended", self=False)
+        self.link = dict(owner=dict(botId="bot_demo"), chat=dict(id="home", kind="home"), status="in_progress")
+        self.items = dict(botId="bot_demo", botName="demo")
+        self.workers = dict(scope=dict(run=RUN, source="flag"), workers=[],
+                            page=dict(limit=100, total=0, hasMore=False, nextCursor=None))
+        self.proof = dict(reason="replaced", sideChatHandover="home", botId="bot_demo",
+                          runIds=[RUN], dispatchIds=[], automationIds=[], itemNumbers=[])
+        self.peek, self.jobs, self.mail = dict(messages=[]), [], []
         self.real = self.rs.tool
         mock = patch.object(self.rs, "tool", self.fake)
         mock.start()
@@ -93,25 +105,34 @@ class Home(unittest.TestCase):
             if self.moved and args[1:3] == ["pr", "checks"]:
                 write(dict(self.pr, headRefOid="b" * 40), STUB / "pr-14.json")
             return self.real(args, **kw)
+        self.assertEqual(args[-3:], ["--environment", "local", "--json"])
         op = args[2]
         if op == self.refuse:
             return 1, '{"ok":false,"error":{"code":"consumer_fenced"}}', ""
         if op == "run-use":
-            self.assertEqual(args[3:], ["--id", RUN, "--json"])
+            self.assertEqual(args[3:], ["--id", RUN, "--environment", "local", "--json"])
             self.current, self.generation = RUN, 8
         if op == "worker-start":
             self.assertIn("--spec-file", args)
             self.assertEqual(args[args.index("--worktree") + 1], "path:" + str(WS))
             self.assertEqual(args[args.index("--item") + 1], "9")
             self.assertIn("Session 42: Add the farewell file", args)
+        messages = self.mail
+        if op == "inbox" and args[4] == "orca_session_id:next":
+            messages = [dict(id="msg_sidehandover_fixture", from_handle="orca:side-chat", to_handle=args[4],
+                             type="status", read=1, payload=json.dumps(self.proof))]
+        if op == "worker-list":
+            self.assertIn("--full", args)
         result = {
-            "chats": dict(bot="demo", chats=[dict(id="home", home=True, closed=False, self=self.self_chat)]),
-            "item": dict(botId="demo", items=[dict(owner=dict(botId="demo"), chat=dict(id="home"),
-                                                  status="planned", number=self.item)]),
+            "chats": dict(bot="demo", chats=[dict(self.chat, self=self.self_chat)] +
+                          ([self.old] if "--all" in args else [])),
+            "item": dict(self.items, items=[dict(self.link, number=self.item)]),
+            "list": dict(automations=self.jobs),
+            "check": self.peek, "inbox": dict(messages=messages),
             "run-current": dict(runId=self.current),
             "run-show": dict(run=dict(id=RUN, consumer_generation=self.generation,
                                       coordinator_handle=self.handle, legacy=0)),
-            "run-use": {}, "worker-list": dict(workers=[]),
+            "run-use": {}, "worker-list": self.workers,
             "worker-start": dict(dispatchId="ctx_home", taskId="task_home"),
             "worker-show": dict(worker=dict(dispatchId="ctx_home", worktreeId="demo::" + str(WS),
                                             startOptions=dict(agent="codex")),
@@ -193,6 +214,145 @@ class Home(unittest.TestCase):
         self.assertEqual(self.count("run-use"), 1)
         self.assertNotIn("home", read())
 
+    def settled(self):
+        self.bound()
+        st = read()
+        st["cursor"] = 10
+        st["settings"]["paused"] = True
+        for worker in st["workers"].values():
+            worker["status"] = "released"
+        st["workers"]["ctx_w2"].update(item=9, pr=self.pr["url"], status="idle")
+        st["prs"][self.pr["url"]] = dict(status="frozen", dispatches=["ctx_w2"], fix_rounds=1)
+        write(st)
+        self.workers["workers"] = [dict(runId=RUN, dispatchId=d, terminalState="released",
+                                        dispatchStatus="completed") for d in st["workers"]]
+        self.workers["page"]["total"] = len(st["workers"])
+
+    def checkpoint(self):
+        self.settled()
+        self.call(*REFRESH, "checkpoint", *self.token)
+        self.call("unlock", RUN, *self.token)
+
+    def successor(self):
+        self.chat["id"] = "next"
+        self.generation = 9
+
+    def test_native_refresh_preserves_checkpoint(self):
+        self.checkpoint()
+        before = read()
+        queue, reservations = QUEUE.read_bytes(), self.reservation.read_bytes()
+        self.call(*LOCK, code=3)
+        self.successor()
+        self.call(*LOCK, code=3)
+        self.call(*FINISH)
+        del before["pending_home"]
+        before["home"].update(chat="next", generation=9)
+        before["project_chat"] = "next"
+        self.assertEqual(read(), before)
+        self.assertEqual((QUEUE.read_bytes(), self.reservation.read_bytes()), (queue, reservations))
+        self.call(*FINISH, code=3)
+        self.lock()
+        self.call("heartbeat", RUN, *self.token)
+        self.assertEqual(self.count("run-use"), 1)
+
+    def test_refresh_needs_incumbent_and_owner(self):
+        self.settled()
+        self.call(*REFRESH[:-1], "checkpoint", *self.token, code=3)
+        self.call(*REFRESH, "checkpoint", "--token", "wrong", code=3)
+        for target, changes in ((self.chat, dict(id="other")), (self.chat, dict(homeOf="teammate")),
+                                (self.items, dict(botId="different"))):
+            with patch.dict(target, changes):
+                self.call(*REFRESH, "checkpoint", *self.token, code=3)
+        self.assertNotIn("pending_home", read())
+        self.call("unlock", RUN, *self.token)
+        self.successor()
+        self.call(*FINISH, code=3)
+
+    def test_busy_checkpoint(self):
+        self.settled()
+        original = read()
+        for bad in (dict(pending_start={}), dict(pending_delivery=True),
+                    dict(workers=dict(ctx_w1=dict(status="running"))),
+                    dict(prs={"pr": dict(status="reviewing")}), dict(prs={"pr": dict(status="fixing")})):
+            write(dict(original, **bad))
+            self.call(*REFRESH, "checkpoint", *self.token, code=3)
+        write(original)
+        self.jobs = [dict(id="wait", enabled=True, bot=dict(botId="bot_demo"))]
+        self.call(*REFRESH, "checkpoint", *self.token, code=3)
+        self.jobs = []
+        self.mail = [dict(sequence=11, read=1, to_handle="run:" + RUN)]
+        self.call(*REFRESH, "checkpoint", *self.token, code=3)
+        self.assertEqual(read(), original)
+
+    def test_interrupted_refresh(self):
+        self.settled()
+        self.call(*REFRESH, "checkpoint", *self.token)
+        self.call(*FINISH, code=3)
+        self.call("heartbeat", RUN, *self.token, code=3)
+        self.call("unlock", RUN, *self.token)
+        self.call(*REFRESH, "cancel")
+        self.lock()
+        self.assertNotIn("pending_home", read())
+
+    def test_unrelated_or_competing_successor(self):
+        self.checkpoint()
+        self.successor()
+        before = read()
+        for target, changes in ((self.chat, dict(homeOf="teammate")), (self.old, dict(closed=False)),
+                                (self.old, dict(reason="unverifiable")), (self.items, dict(botId="copy")),
+                                (self.proof, dict(sideChatHandover="other")), (self.proof, dict(runIds=[])),
+                                (self.peek, dict(deliveryId="delivery")),
+                                (self.workers["workers"][0], dict(terminalState="active"))):
+            with patch.dict(target, changes):
+                self.call(*FINISH, code=3)
+        for field, wrong in (("generation", 10), ("generation", 8), ("current", None), ("current", "other"),
+                             ("self_chat", False), ("repo_id", 44), ("refuse", "inbox")):
+            with patch.object(self, field, wrong):
+                self.call(*FINISH, code=3)
+        self.assertEqual(read(), before)
+        write(dict(before, cursor=11))
+        self.call(*FINISH, code=3)
+        self.assertEqual(self.count("run-use"), 1)
+
+    def test_refresh_rechecks_ownership(self):
+        self.checkpoint()
+        self.successor()
+        def race(args, **kw):
+            if "inbox" in args:
+                self.generation += 1
+            return self.fake(args, **kw)
+        with patch.object(self.rs, "tool", race):
+            self.call(*FINISH, code=3)
+        self.assertEqual(read()["project_chat"], "home")
+
+    def test_inventory_scope_and_pagination(self):
+        self.bound()
+        for target, changes in ((self.link, dict(status="in-progress")), (self.link, dict(status="done")),
+                                (self.link, dict(owner=dict(botId="copy"))),
+                                (self.link, dict(chat=dict(id="other", kind="home"))),
+                                (self.items, dict(nextCursor="1780000000000:2")),
+                                (self.items, dict(page=dict(hasMore=True))),
+                                (self.workers, dict(scope=dict(source="all"))),
+                                (self.workers, dict(nextCursor="cursor")),
+                                (self.workers, dict(partialHostErrors=[dict(code="offline")])),
+                                (self.workers["page"], dict(hasMore=True)),
+                                (self.workers["page"], dict(nextCursor="cursor")),
+                                (self.workers["page"], dict(total=1))):
+            with self.subTest(changes=changes), patch.dict(target, changes):
+                self.call(*START, *self.token, code=3)
+        self.assertEqual(self.count("worker-start"), 0)
+
+    def test_complete_scoped_worker_inventory(self):
+        self.bound()
+        self.workers["workers"] = [dict(runId=RUN, dispatchId="ctx_w1", terminalState="active")]
+        self.workers["page"]["total"] = 1
+        for changes in (dict(runId="wrong"), dict(dispatchId="ctx_unknown"), dict(terminalState="retained")):
+            with patch.dict(self.workers["workers"][0], changes):
+                self.call(*START, *self.token, code=3)
+        self.link["status"] = "planned"
+        self.call(*START, *self.token)
+        self.assertEqual(self.count("worker-start"), 1)
+
     def test_start(self):
         self.bound()
         self.call(*START, *self.token)
@@ -256,6 +416,20 @@ class Home(unittest.TestCase):
         self.call("set-worker", RUN, "ctx_w2", "status=idle", "pr=" + self.pr["url"])
         return ("home-merge", RUN, "--url", self.pr["url"], "--head", self.pr["headRefOid"],
                 "--subject", "Merge greeting", *self.token)
+
+    def test_finished_fix_requires_deliberate_transition(self):
+        merge = self.prepare_merge()
+        url = self.pr["url"]
+        self.call("set-pr", RUN, url, "status=fixing", "fix_rounds=1")
+        self.call("record-worker", RUN, "--agent", "codex", "--dispatch", "ctx_fix", "--task", "task_fix",
+                  "--branch", "Example/add-greeting", "--worktree", read()["workers"]["ctx_w2"]["worktree"],
+                  "--parent", "ctx_w2", "--pr", url, "--item", "9", *self.token)
+        self.call("set-worker", RUN, "ctx_fix", "status=idle", "pr=" + url)
+        self.call(*merge, code=3)
+        self.assertEqual(self.count("merge"), 0)
+        self.call("set-pr", RUN, url, "status=waiting-checks")
+        self.call(*merge)
+        self.assertEqual(self.count("merge"), 1)
 
     def test_merge_guard(self):
         merge = self.prepare_merge()

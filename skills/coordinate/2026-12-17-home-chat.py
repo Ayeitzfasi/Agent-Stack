@@ -1,6 +1,7 @@
 """Home-only operations of round-state. Orca supplies the caller, never a forwarded handle."""
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -15,7 +16,7 @@ def require(ok, message):
 
 
 def orca(rs, *args):
-    rc, out, _ = rs.tool([os.getenv("ORCA_CLI_COMMAND") or "orca", *args, "--json"])
+    rc, out, _ = rs.tool([os.getenv("ORCA_CLI_COMMAND") or "orca", *args, "--environment", "local", "--json"])
     reply = json.loads(out or "{}")
     if rc or reply.get("ok") is not True:
         if args[1] in ("worker-start", "run-use"):
@@ -26,7 +27,7 @@ def orca(rs, *args):
     return reply["result"]
 
 
-def identity(rs, st, route):
+def identity(rs, st, route, previous=None):
     path, repo = st["repo_path"], st["repo"]
     require(Path(path).resolve() == Path(path) and (Path(path) / ".git").is_dir()
             and not (Path(path) / ".git").is_symlink()
@@ -35,10 +36,21 @@ def identity(rs, st, route):
                              cwd=rs.run_dir(st["run_id"]))
     require(info and info["id"] == route["repo_id"] and info["full_name"].lower() == repo.lower(),
             "GitHub project changed")
-    chats = orca(rs, "bot", "chats")
-    homes = [c for c in chats["chats"] if c["home"] is True and c["closed"] is False]
+    chats = orca(rs, "bot", "chats", *(["--all"] if previous else []))
+    homes = [c for c in chats["chats"] if c["home"] is True and c["closed"] is False
+             and c.get("homeOf") == "owner"]
     require(chats["bot"] == route["bot"] and len(homes) == 1 and homes[0]["self"] is True
-            and homes[0]["id"] == route["chat"], "use this project's own open Home chat")
+            and homes[0]["id"] == route["chat"]
+            and sum(c["self"] is True for c in chats["chats"]) == 1, "use the owner's open Home chat")
+    if previous:
+        old = [c for c in chats["chats"] if c["id"] == previous]
+        require(len(old) == 1 and old[0]["closed"] is True and old[0]["reason"] == "ended"
+                and old[0]["self"] is False, "previous Home closure unconfirmed")
+    # chats.bot is a display name. The unqualified local item list identifies the caller's bot.
+    here = orca(rs, "bot", "item", "list", "--here", "--limit", "1")
+    bot_id = here["botId"]
+    require(isinstance(bot_id, str) and bot_id.strip() and here["botName"] == route["bot"]
+            and route.get("bot_id", bot_id) == bot_id, "local bot changed")
     for path in rs.COORD.glob("*/state.json"):
         if path == rs.state_path(st["run_id"]):
             continue
@@ -46,7 +58,9 @@ def identity(rs, st, route):
         saved = other.get("home") or other.get("pending_bind") or {}
         require(other["repo"].lower() != repo.lower() and other["repo_path"] != st["repo_path"]
                 and other.get("project_chat") != route["chat"] and saved.get("bot") != route["bot"]
-                and saved.get("repo_id") != route["repo_id"], "another run records this project or Home")
+                and saved.get("bot_id") != bot_id and saved.get("repo_id") != route["repo_id"],
+                "another run records this project or Home")
+    return bot_id
 
 
 def binding(rs, run):
@@ -54,7 +68,7 @@ def binding(rs, run):
     shown = orca(rs, "orchestration", "run-show", "--id", run, "--full")["run"]
     # Chats can have a null coordinator_handle even while bound. Never infer vacancy.
     generation = shown["consumer_generation"]
-    require(shown["id"] == run and shown["coordinator_handle"] is None and not shown["legacy"]
+    require(shown["id"] == run and shown["coordinator_handle"] is None and shown["legacy"] == 0
             and type(generation) is int and generation >= 0, "ambiguous run or incumbent")
     return current, generation
 
@@ -67,6 +81,7 @@ def check_lock(rs, st, token):
 
 def verify(rs, st):
     route = st.get("home")
+    require("pending_home" not in st, "Home refresh pending")
     require(route and st["project_chat"] == route["chat"], "missing or changed route")
     if st.get("lock"):
         check_lock(rs, st, st["lock"]["token"])
@@ -79,7 +94,7 @@ def bind(rs, st, a):
             and st["repo"].lower() == a.repo.lower() and st["repo_path"] == a.repo_path
             and a.repo_id > 0 and a.bot and a.chat, "check the agreed project and previous route")
     route = dict(bot=a.bot, chat=a.chat, repo_id=a.repo_id)
-    identity(rs, st, route)
+    route["bot_id"] = identity(rs, st, route)
     current, generation = binding(rs, a.run)
     require(current in (None, a.run) and generation == a.handover_generation,
             "different current run or changed handover generation")
@@ -112,23 +127,129 @@ def workspace(rs, st, path, branch):
                           in row.split("\0") for row in out.split("\0\0")), "wrong checkout or branch")
 
 
+def inventory(result, key):
+    rows = result[key]
+    page = result.get("page", {"hasMore": False})
+    require(isinstance(rows, list) and result.get("nextCursor") is None
+            and result.get("hasMore", False) is False and page["hasMore"] is False
+            and page.get("nextCursor") is None and page.get("total", len(rows)) == len(rows)
+            and not result.get("partialHostErrors") and not result.get("warnings"),
+            "incomplete " + key + " inventory")
+    return rows
+
+
 def linked_item(rs, st, number):
-    result = orca(rs, "bot", "item", "list", "--here")
-    matches = [i for i in result["items"] if i["number"] == number]
-    require(number > 0 and len(matches) == 1 and matches[0]["owner"]["botId"] == result["botId"]
-            and matches[0]["chat"]["id"] == st["home"]["chat"]
-            and matches[0]["status"] in ("planned", "in-progress", "waiting"), "check the linked Home item")
+    result = orca(rs, "bot", "item", "list", "--here", "--limit", "100")
+    matches = [i for i in inventory(result, "items") if type(i["number"]) is int and i["number"] == number]
+    route = st["home"]
+    bot_id = route.get("bot_id") or identity(rs, st, route)
+    require(number > 0 and len(matches) == 1 and result["botName"] == route["bot"]
+            and matches[0]["owner"]["botId"] == result["botId"] == bot_id
+            and matches[0]["chat"]["id"] == route["chat"] and matches[0]["chat"]["kind"] == "home"
+            and matches[0]["status"] in ("planned", "in_progress", "waiting"), "check the linked Home item")
+
+
+def workers(rs, st, active=False):
+    run = st["run_id"]
+    result = orca(rs, "orchestration", "worker-list", "--run", run, "--full", "--limit", "100",
+                  *(["--terminal-state", "active"] if active else []))
+    rows = inventory(result, "workers")
+    require(result["scope"] == dict(run=run, source="flag") and result["page"]["total"] == len(rows)
+            and len({w["dispatchId"] for w in rows}) == len(rows)
+            and all(w["runId"] == run and w["dispatchId"] in st["workers"]
+                    and w["terminalState"] == ("active" if active else "released")
+                    and (active or w["dispatchStatus"] in rs.SETTLED_DISPATCH) for w in rows),
+            "wrong run, unsettled worker or unrecorded start")
+    return len(rows)
+
+
+def quiet(rs, st, route, previous=None):
+    run = st["run_id"]
+    require(not any(k.startswith("pending_") and k != "pending_home" for k in st)
+            and all(w["status"] in ("idle", "released") for w in st["workers"].values())
+            and all(p["status"] in rs.SETTLED_PR for p in st["prs"].values())
+            and not rs.REVIEW_LOCK.exists() and not any(rs.BASE.glob(f"review-{run}-*.lock")),
+            "finish launches, workers, reviews and merges first")
+    workers(rs, st)
+    listing = orca(rs, "automations", "list")
+    for job in inventory(listing, "automations"):
+        if job["enabled"] is False and job["id"] not in listing.get("firedWaits", []):
+            continue
+        target = (job.get("bot") or {}).get("botId")
+        require(target and target != route["bot_id"] and run not in json.dumps(job)
+                and st["repo_path"] not in json.dumps(job), "cannot exclude a competing schedule")
+    # Check unread deliveries as well as reports already delivered beyond the saved cursor.
+    peek = orca(rs, "orchestration", "check", "--run", run, "--peek")
+    require(peek["messages"] == [] and not peek.get("deliveryId") and not peek.get("legacyCompatibility"),
+            "pending delivery")
+
+    def inbox(address):
+        rows = orca(rs, "orchestration", "inbox", "--terminal", address, "--full",
+                    "--limit", str(rs.INBOX_LIMIT))["messages"]
+        require(isinstance(rows, list) and len(rows) < rs.INBOX_LIMIT
+                and all(m["to_handle"] == address and m["read"] == 1 for m in rows),
+                "unread or incomplete mailbox")
+        return rows
+
+    require(all(m["sequence"] <= st["cursor"] for m in inbox("run:" + run)), "checkpoint mail first")
+    notices = inbox("orca_session_id:" + route["chat"])
+    if previous:
+        # Only Orca's replacement receipt, never an instruction in the message body.
+        proofs = [rs.payload_of(m) for m in notices if m["from_handle"] == "orca:side-chat"
+                  and m["type"] == "status" and m["id"].startswith("msg_sidehandover_")]
+        require(len(proofs) == 1 and proofs[0]["reason"] == "replaced"
+                and proofs[0]["sideChatHandover"] == previous and proofs[0]["botId"] == route["bot_id"]
+                and proofs[0]["runIds"] == [run] and proofs[0]["dispatchIds"] == []
+                and proofs[0]["automationIds"] == [], "no matching native Home handover")
+
+
+def refresh(rs, st, a):
+    old = st["home"]
+    require(a.owner_approved and a.previous_chat and a.previous_chat == st["project_chat"] == old["chat"]
+            and a.handover_generation == old["generation"] and a.bot_id == old.get("bot_id", a.bot_id),
+            "need direct owner approval for this bot, Home and generation")
+    # The incumbent must unlock normally. Only the two file locks span a successor's single write.
+    preparing = a.stage == "checkpoint"
+    if preparing:
+        check_lock(rs, st, a.token)
+        require("pending_home" not in st, "Home refresh already pending")
+    else:
+        require(st["lock"] is None and not a.token, "round lock still held")
+    saved = {k: v for k, v in st.items() if k not in ("pending_home", "last_round", "lock")}
+    digest = hashlib.sha256(json.dumps(saved, sort_keys=True).encode()).hexdigest()
+    checkpoint = dict(bot_id=a.bot_id, chat=a.previous_chat, generation=a.handover_generation, digest=digest)
+    require(preparing or st.get("pending_home") == checkpoint, "checkpoint missing or changed")
+    route = dict(old, bot_id=a.bot_id)
+    previous = None
+    if a.stage == "finish":
+        require(a.chat and a.chat != a.previous_chat, "name the successor Home")
+        previous = a.previous_chat
+        route.update(chat=a.chat, generation=a.handover_generation + 1)
+    else:
+        require(not a.chat, "only a successor names a new Home")
+    identity(rs, st, route, previous)
+    expected = (a.run, route["generation"])
+    require(binding(rs, a.run) == expected, "Orca has not confirmed the expected owner and generation")
+    if a.stage != "cancel":
+        quiet(rs, st, route, previous)
+    identity(rs, st, route, previous)
+    require(binding(rs, a.run) == expected and rs.load(a.run) == st, "ownership or state changed")
+    if preparing:
+        check_lock(rs, st, a.token)
+        st["pending_home"] = checkpoint
+    else:
+        del st["pending_home"]
+        if previous:
+            st.update(home=route, project_chat=a.chat)
+    rs.save(a.run, st)
+    print("Home refresh " + a.stage + " confirmed.")
 
 
 def start(rs, st, a):
     require(not st.get("pending_start"), "reconcile the previous launch first")
     linked_item(rs, st, a.item)
     workspace(rs, st, a.worktree, a.branch)
-    active = orca(rs, "orchestration", "worker-list", "--run", a.run, "--terminal-state", "active")
-    require(isinstance(active["workers"], list) and not active.get("nextCursor")
-            and all(w["dispatchId"] in st["workers"] for w in active["workers"]),
-            "incomplete worker count or unrecorded start")
-    a.live = len(active["workers"])
+    a.live = workers(rs, st, active=True)
     rows = [t for t in rs.ready(a)["start"] if t["queue_file"] == a.queue_file]
     require(len(rows) == 1, "task is held or already started")
     task = rows[0]
@@ -252,16 +373,29 @@ def commands(sub, rs):
         try:
             with open(rs.COORD / ".chat-lock", "a") as guard, rs.Locked(a.run):
                 # Serialize project registration and the Mac-wide start cap across Home bots.
-                if a.action in (bind, start, record):
+                if a.action in (bind, start, record, refresh):
                     fcntl.flock(guard, fcntl.LOCK_EX)
                 st = rs.load(a.run)
                 require(st["run_id"] == a.run, "run id mismatch")
+                if a.action == refresh:
+                    return refresh(rs, st, a)
                 check_lock(rs, st, a.token)
                 if a.action != bind:
                     verify(rs, st)
                 a.action(rs, st, a)
         except (ValueError, TypeError, KeyError, AttributeError, OSError):
             require(False, "incomplete evidence, inspect run state and receipts")
+
+    p = sub.add_parser("home-refresh")
+    p.add_argument("run")
+    p.add_argument("stage", choices=("checkpoint", "finish", "cancel"))
+    p.add_argument("--owner-approved", action="store_true")
+    p.add_argument("--bot-id", required=True)
+    p.add_argument("--previous-chat", required=True)
+    p.add_argument("--handover-generation", type=int, required=True)
+    p.add_argument("--chat")
+    p.add_argument("--token")
+    p.set_defaults(fn=run, action=refresh)
 
     for action, fields in ((bind, "bot chat repo repo-path repo-id handover-generation"),
                            (start, "item branch worktree queue-file"), (record, "dispatch"),
