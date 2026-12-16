@@ -127,38 +127,39 @@ Ask in the project chat, “Undo pull request 52,” using your number. The coor
 
 ## Get started
 
-- **To install**, use a Mac with Git, Python 3 and either Codex or Claude Code installed and signed in. Git keeps the history of your files. Python runs the kit’s checks.
-- **For a project**, you’ll also need a GitHub account and Orca. Orca runs the assistants together.
+You need **Orca**, **Claude Code or Codex signed in**, and **a GitHub account**. Open your assistant in Orca. Replace `<owner>/<repo>` with the repository shown at the top of this GitHub page and send this message.
 
-The kit starts assistants with full access to your files and commands, including after a restart. Read the [access and trust steps](docs/guide/2026-12-12-kit-guide.md#every-kit-command) before you begin.
+> Set up this Mac using the kit at https://github.com/<owner>/<repo>. Use the existing local copy if it matches. Follow `skills/setup-mac/SKILL.md` from that repository. Ask before each change, tell me when you need me to act, and check the result before continuing.
 
-Open Terminal, the Mac app for typing commands. Paste the commands for your tool. At the prompt, enter `<owner>/Agent-Stack`. Replace `<owner>` with the account or organisation shown above this page on GitHub. If you use both tools, install in each.
+The kit gives assistants full file and command access, including after a restart. Read the [access rules](docs/guide/2026-12-12-kit-guide.md#every-kit-command) and [automatic actions](hooks/hooks.json) before trusting a folder or hooks. You handle sign-ins, Mac prompts and Orca clicks. If you use Codex, you’ll also run one command while Codex is closed. [Second Mac checklist](docs/guide/2026-12-16-second-mac-checklist.md)
 
-### Codex
+### Separate install commands
 
-Finish or close all Codex sessions first. Orca accounts share plugin files. If you use Codex through Orca, follow the [account setup steps](skills/setup-mac/SKILL.md#install-or-update-the-kit-for-orca-codex). For standalone Codex, run these commands.
-
-```sh
-printf 'GitHub owner/repository: ' && read -r repo &&
-codex plugin marketplace add "$repo" &&
-codex plugin add zeroe-agentic@zeroe
-```
-
-Open one new session. At **Hooks need review**, read the list of actions that run automatically. Choose **Trust all and continue** only if you trust every action. Then type `$zeroe-agentic:zeroe-start` or choose `zeroe-start` in `/skills`.
+For a fresh install in Terminal, replace `<owner>/<repo>` with the same repository. If `zeroe` already exists, [check its source and preview the update](skills/setup-mac/SKILL.md#update-the-kit) first.
 
 ### Claude Code
 
 ```sh
-printf 'GitHub owner/repository: ' && read -r repo &&
-claude plugin marketplace add "$repo" &&
+claude plugin marketplace add '<owner>/<repo>'
 claude plugin install zeroe-agentic@zeroe
 ```
 
 Restart Claude Code and type `/zeroe-agentic:zeroe-start`.
 
+### Codex
+
+For an **Orca account**, use the [account installer](skills/setup-mac/SKILL.md#install-or-update-the-kit-for-orca-codex). Finish or close all Codex sessions across accounts first. For **standalone Codex**, run these lines while it is closed.
+
+```sh
+codex plugin marketplace add '<owner>/<repo>'
+codex plugin add zeroe-agentic@zeroe
+```
+
+Open one new session. At **Hooks need review**, read the list and choose **Trust all and continue** only if you trust every action. Type `$zeroe-agentic:zeroe-start` or choose `zeroe-start` in `/skills`.
+
 ### Try a first task in either tool
 
-The welcome checks your Mac and suggests one next step. Ask for `setup-mac` to set up the bots and start or connect a project. In the project chat, try “Add a one-line description to this project’s README.” Look for the pull request and its checks.
+After `setup-mac` connects your first project, ask in its chat, “Add a one-line description to this project’s README.” Look for the pull request and its checks.
 
 ## What stays with you
 

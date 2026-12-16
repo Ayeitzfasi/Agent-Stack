@@ -8,7 +8,7 @@ those steps are the person's, and it says exactly what they do.
 Usage (Python standard library only, run it with python3 -I):
   2026-12-13-setup-mac.py [--dry-run] [--starter] [--json] [--recheck] [--repo <folder>]
         The default. Checks only and changes nothing, not even the progress file. Prints each
-        step as done, to do, person or blocked. Exit 0 when every step is done, 1 when something
+        step as done, declined, to do, person or blocked. Exit 0 when ready, 1 when something
         is left, 3 when a step is blocked (stop and report).
   2026-12-13-setup-mac.py --apply <step id> [--repo <folder>]
         Runs that one step's fix, then its check, and records the result. A person step or a
@@ -17,6 +17,8 @@ Usage (Python standard library only, run it with python3 -I):
   2026-12-13-setup-mac.py --mark <step id>
         Records the person's "done" for a step no command can read honestly (Login Items, the
         phone, automatic updates, the hook listing). Exit 0.
+  2026-12-13-setup-mac.py --decline <step id>
+        Record the owner's no for an optional Mac preference until --reset.
   2026-12-13-setup-mac.py --reset <step id>
         Forgets what the progress file holds for that step, after the person fixed a blocker.
   2026-12-13-setup-mac.py --list [--json]
@@ -191,7 +193,7 @@ STEPS = [
      "skip": {"file": "{kit}/templates/project/package.json", "expect": r'"jscpd"\s*:\s*"5\.4\.3"',
               "reason": "skipped: the starter template does not pin jscpd 5.4.3 yet"},
      "check": {"cmd": ["{state}/setup-mac/jscpd-check/node_modules/.bin/jscpd", "--version"],
-               "expect": r"^5\.4\.3\b", "show": True},
+               "expect": r"(?<![\w.+-])5\.4\.3(?![\w.+-])", "show": True},
      "fix": [["mkdir", "-p", "{state}/setup-mac/jscpd-check"],
              ["cp", "{kit}/templates/project/package.json", "{kit}/templates/project/package-lock.json",
               "{state}/setup-mac/jscpd-check/"],
@@ -276,6 +278,7 @@ STEPS = [
      "why": "Keep only the hooks the loop needs, and nothing that sends data out without a yes."},
 ]
 BY_ID = {s["id"]: s for s in STEPS}
+OPTIONAL_PREFERENCES = ("find-my", "auto-updates", "login-items")
 
 
 class Refused(Exception):
@@ -438,9 +441,8 @@ def network_lines(out):
     keep = []
     for line in out.splitlines():
         s = line.strip()
-        if "NETWORK" not in s or s.startswith(("TIME ", "Check each NETWORK")) or "name a network tool" in s:
-            continue
-        if "PLUGIN OFF" in s or re.search(r"\(off\b", s):
+        label, marker, _ = s.partition("  NETWORK: ")
+        if not marker or label.endswith(" (off)"):
             continue
         keep.append(re.sub(r"\s+", " ", s))
     return sorted(keep)
@@ -760,12 +762,36 @@ def codex_install_source(ctx, explicit=None):
     return repo, branch
 
 
-def codex_plugin_command(binary, home, cwd, *args):
+def codex_environment(home):
     # Keep service authentication with the account. The install needs Git authentication only.
     env = dict(os.environ, CODEX_HOME=str(home), GIT_TERMINAL_PROMPT="0")
     for key in ("CODEX_API_KEY", "OPENAI_API_KEY"):
         env.pop(key, None)
-    rc, out = run([binary, "plugin", *args, "--json"], cwd=cwd, timeout=FIX_TIMEOUT, env=env,
+    return env
+
+
+def account_codex(home):
+    """Probe only help before creating any cache, backup or configuration."""
+    binary = shutil.which("codex")
+    if not binary or not os.path.isabs(binary) or os.environ.get("CODEX_HOME") != str(home):
+        raise Refused("Open the selected account's terminal in Orca and check CODEX_HOME and codex. "
+                      "If Codex is missing, open Settings > Agents to install it.")
+    required = {"marketplace list": (), "marketplace add": ("--ref",), "marketplace upgrade": (),
+                "add": (), "list": ("--marketplace",)}
+    for command, flags in required.items():
+        rc, help_text = run([binary, "plugin", *command.split(), "--help"], cwd=home,
+                            env=codex_environment(home))
+        options = set(re.findall(r"(?<!\S)--[\w-]+", help_text))
+        usage = re.search(r"(?im)^Usage: .*\bplugin " + re.escape(command) + r"(?:\s|$)", help_text)
+        if rc != 0 or not usage or not options.issuperset(("--json", *flags)):
+            raise Refused("This Codex could not confirm support for 'plugin %s' with the required options. "
+                          "Update Codex or install Orca's copy in Settings > Agents, then retry in the "
+                          "selected account's terminal." % command)
+    return binary
+
+
+def codex_plugin_command(binary, home, cwd, *args):
+    rc, out = run([binary, "plugin", *args, "--json"], cwd=cwd, timeout=FIX_TIMEOUT, env=codex_environment(home),
                   stderr=subprocess.DEVNULL)  # warnings are not part of the JSON response
     step = " ".join(args[:2] if args[0] == "marketplace" else args[:1])
     if rc != 0:
@@ -919,10 +945,8 @@ def install_codex_kit(explicit, ctx, source=None):
     home, why = usage["orca_codex_home"](explicit)
     if home is None:
         raise Refused(why + ". Use the home Orca supplies to the intended Codex account.")
-    binary = usage["codex_paths"](runtime_override=False)["binary"]
-    if binary is None:
-        raise Refused("The Orca Codex runtime is unavailable.")
     requested = codex_install_source(ctx, source) if source is not None else None
+    binary = usage["codex_paths"](runtime_override=False)["binary"] or account_codex(home)
     refresh_codex_kit(binary, home, requested, ctx, usage)
     print("Codex kit installed and enabled. Open one new Orca Codex session to review the hooks.")
     return 0
@@ -1125,6 +1149,8 @@ def evaluate(step, ctx, progress, recheck, done_ids):
             done_ids.add(step["id"])
         return row
 
+    if step["id"] in OPTIONAL_PREFERENCES and rec.get("declined") is True:
+        return out("declined", "declined by the owner on %s" % rec.get("at", "?"), "Leave this preference alone.")
     if rec.get("blocked") and not skipped(step, ctx):
         return out("blocked", rec.get("error", "failed"), "Stopped. " + stop_line(step["id"], rec),
                    "Fix the cause with me, then I run --reset %s." % step["id"])
@@ -1142,21 +1168,34 @@ def evaluate(step, ctx, progress, recheck, done_ids):
     ok, found, extra = check(step, ctx)
     if ok:
         return out("done", found, "Nothing: already done.")
-    if step.get("markable") and rec.get("marked") and (step["id"] != "hooks" or rec.get("fingerprint") == extra):
+    unchanged = step["id"] != "hooks" or (extra and rec.get("fingerprint") == extra)
+    if step.get("markable") and rec.get("marked") and unchanged:
         return out("done", "confirmed by you on %s" % rec.get("at", "?"), "Nothing: already done.")
     if person:
         return out("person", found, "Wait for you. " + step["why"], person_text(step, extra))
     return out("to do", found, step["why"])
 
 
+def author_warning(repo):
+    if not repo:
+        return ""
+    # git var includes per-checkout and environment overrides. Never echo the identity or stderr.
+    rc, ident = run(["git", "-C", repo, "var", "GIT_AUTHOR_IDENT"], stderr=subprocess.DEVNULL)
+    if rc == 0 and re.search(r"<(?:\d+\+)?[a-z0-9-]+@users\.noreply\.github\.com> \d+ [+-]\d{4}\s*$", ident, re.I):
+        return ""
+    return ("This kit repository is public. Check your Git author before committing. "
+            "Use your GitHub no-reply address for this checkout.")
+
+
 def dry_run(ctx, as_json, recheck):
     progress = load_progress()
     done_ids = set()
     rows = [evaluate(s, ctx, progress, recheck, done_ids) for s in STEPS]
-    counts = {k: sum(1 for r in rows if r["status"] == k) for k in ("done", "to do", "person", "blocked")}
-    ready = counts["done"] == len(rows)
+    counts = {k: sum(1 for r in rows if r["status"] == k) for k in ("done", "declined", "to do", "person", "blocked")}
+    ready = counts["done"] + counts["declined"] == len(rows)
+    warning = author_warning(ctx["repo"])
     if as_json:
-        print(json.dumps({"ready": ready, "counts": counts, "steps": rows,
+        print(json.dumps({"ready": ready, "counts": counts, "steps": rows, "warnings": [warning] if warning else [],
                           "progress_file": str(progress_path())}, indent=2))
     else:
         print("| Step | Status | What I found | What I'll do and why | What you need to do |")
@@ -1164,7 +1203,13 @@ def dry_run(ctx, as_json, recheck):
         for r in rows:
             print("| %s | %s | %s | %s | %s |" % tuple(cell(r[k]) for k in ("title", "status", "found", "do", "you")))
         print()
-        if ready:
+        if warning:
+            print("Warning: " + warning)
+        if counts["declined"]:
+            print("%d declined by the owner." % counts["declined"])
+        if ready and counts["declined"]:
+            print("%d done. Setup is ready." % counts["done"])
+        elif ready:
             print("All %d steps are done: nothing to do." % len(rows))
         else:
             print("%d done, %d to do, %d for you, %d blocked." % (counts["done"], counts["to do"],
@@ -1207,6 +1252,9 @@ def apply(step_id, ctx):
         raise Refused("No step %r. Steps: %s" % (step_id, ", ".join(BY_ID)))
     progress = load_progress()
     rec = progress["steps"].get(step_id, {})
+    if step_id in OPTIONAL_PREFERENCES and rec.get("declined") is True:
+        print("%s: declined by the owner on %s. Use --reset to reconsider." % (step_id, rec.get("at", "?")))
+        return 0
     if rec.get("blocked") and not skipped(step, ctx):
         print(stop_line(step_id, rec))
         return 3
@@ -1279,21 +1327,28 @@ def apply(step_id, ctx):
     return 1
 
 
-def mark(step_id, ctx):
+def mark(step_id, ctx, decline=False):
     step = BY_ID.get(step_id)
     if step is None:
         raise Refused("No step %r." % step_id)
-    if not step.get("markable"):
+    if decline and step_id not in OPTIONAL_PREFERENCES:
+        raise Refused("Only optional Mac preferences can be declined: " + ", ".join(OPTIONAL_PREFERENCES))
+    if not decline and not step.get("markable"):
         raise Refused("%s has a check that reads the Mac, so it cannot be marked done by hand. Markable: %s"
                       % (step_id, ", ".join(s["id"] for s in STEPS if s.get("markable"))))
     progress = load_progress()
-    rec = {"done": True, "marked": True, "at": now()}
+    if not decline and progress["steps"].get(step_id, {}).get("declined"):
+        raise Refused("Use --reset %s before changing the owner's choice." % step_id)
+    rec = {"declined": True, "at": now()} if decline else {"done": True, "marked": True, "at": now()}
     if step_id == "hooks":
         ok, found, extra = check(step, ctx)
+        if not extra:
+            raise Refused("The hook check failed. Check the list before recording approval.")
         rec["fingerprint"] = extra
     progress["steps"][step_id] = rec
     save_progress(progress)
-    print("%s: recorded as confirmed by you." % step_id)
+    print("%s: declined by the owner on %s." % (step_id, rec["at"]) if decline else
+          "%s: recorded as confirmed by you." % step_id)
     return 0
 
 
@@ -1341,7 +1396,7 @@ def list_steps(as_json):
 USAGE = ("usage: 2026-12-13-setup-mac.py [--dry-run] [--starter] [--json] [--recheck] [--repo <folder>]\n"
          "       2026-12-13-setup-mac.py --apply <step id> [--repo <folder>]\n"
          "       2026-12-13-setup-mac.py --codex-kit <Orca Codex home> [--codex-source <owner/repo>]\n"
-         "       2026-12-13-setup-mac.py --mark <step id> | --reset <step id> | --list [--json]")
+         "       2026-12-13-setup-mac.py --mark <step id> | --decline <step id> | --reset <step id> | --list [--json]")
 
 
 def main(argv):
@@ -1355,7 +1410,7 @@ def main(argv):
             a = argv[i]
             if a == "--dry-run":
                 pass
-            elif a in ("--apply", "--mark", "--reset", "--repo", "--codex-kit", "--codex-source"):
+            elif a in ("--apply", "--mark", "--decline", "--reset", "--repo", "--codex-kit", "--codex-source"):
                 if i + 1 >= len(argv):
                     raise Refused(USAGE)
                 if a == "--repo":
@@ -1397,8 +1452,10 @@ def main(argv):
             return install_codex_kit(target, ctx, codex_source)
         if mode == "apply":
             return apply(target, ctx)
-        if mode == "mark":
-            return mark(target, ctx)
+        if mode in ("mark", "decline"):
+            if mode == "decline" and (dry_requested or as_json or recheck):
+                raise Refused(USAGE)
+            return mark(target, ctx, decline=mode == "decline")
         return dry_run(ctx, as_json, recheck)
     except Refused as e:
         print(str(e), file=sys.stderr)

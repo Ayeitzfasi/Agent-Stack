@@ -49,7 +49,10 @@ mk "$READY" git 'case "$1" in
       mkdir -p "$dest"; echo 1.107.0.0 > "$dest/VERSION"
       echo "#!/bin/sh" > "$dest/setup"; echo "echo setup >> \"\$MARK\"" >> "$dest/setup"; chmod +x "$dest/setup"
     fi;;
-  -C) if [ "$3" = rev-parse ]; then echo "${GSTACK_HEAD:-3acc02fe3f55a3af0ce6a07043e43709f893f4aa}"
+  -C) if [ "$3 $4" = "var GIT_AUTHOR_IDENT" ]; then
+      [ "$2" = "$KIT_COPY" ] || exit 1
+      echo "Fixture <private-marker@$AUTHOR_DOMAIN> 1234567890 +0000"
+    elif [ "$3" = rev-parse ]; then echo "${GSTACK_HEAD:-3acc02fe3f55a3af0ce6a07043e43709f893f4aa}"
     elif [ $# -ge 5 ]; then echo "git $*" >> "$MARK"; else echo "${GIT_HOOKSPATH-hooks}"; fi;;
 esac'
 mk "$READY" brew 'case "$1" in
@@ -90,18 +93,21 @@ mkdir -p "$CONF/plugins" "$CONF/skills/gstack/bin" "$HM/.gstack" "$STATE/secrets
 chmod 700 "$STATE/secrets"
 printf '{"version": 2, "plugins": {"zeroe-agentic@zeroe": [{"version": "abc123"}], "typescript-lsp@claude-plugins-official": [{"version": "1.0.0"}]}}\n' \
   > "$CONF/plugins/installed_plugins.json"
+# These fixture entries have no install folders or enabled hooks.
+printf '%s\n' '{"enabledPlugins":{"zeroe-agentic@zeroe":false,"typescript-lsp@claude-plugins-official":false}}' > "$CONF/settings.json"
 # super-designer as a plugin synced from the Claude account, where such plugins live.
 mkdir -p "$CONF/plugins/synced/bucket-1/super-designer/skills/super-designer"
 : > "$CONF/plugins/synced/bucket-1/super-designer/skills/super-designer/SKILL.md"
 printf '1.107.0.0\n' > "$CONF/skills/gstack/VERSION"
 printf 'telemetry: off\nredact_prepush_hook: true\n' > "$HM/.gstack/config.yaml"
 mk "$CONF/skills/gstack/bin" gstack-config 'echo "gstack-config $*" >> "$MARK"'
-mk "$STATE/setup-mac/jscpd-check/node_modules/.bin" jscpd 'echo 5.4.3'
+mk "$STATE/setup-mac/jscpd-check/node_modules/.bin" jscpd 'echo "${JS_VERSION:-5.4.3}"'
 
 # sm <PATH> [args]: run the script in the temporary HOME, from a folder that is not a kit repo.
 sm() {
   p=$1; shift
   (cd "$T/work" && env -i HOME="$HM" PATH="$p" CLAUDE_CONFIG_DIR="$CONF" ZEROE_AGENTIC_DIR="$STATE" \
+    JS_VERSION="$JS_VERSION" KIT_COPY="$KR" AUTHOR_DOMAIN="$AUTHOR_DOMAIN" \
     MARK="$MARK" CALLS="$CALLS" FINDMY="$FINDMY" FV_SAYS="$FV_SAYS" BREW_SAYS="$BREW_SAYS" LAUNCHD="$T/launchd" \
     GSTACK_HEAD="$GSTACK_HEAD" CLONE_MAKES="$CLONE_MAKES" "$PY" -I "$SCRIPT" "$@")
 }
@@ -144,6 +150,29 @@ check "all done: the three security checks are on" 'grep -q "^| FileVault | done
 check "all done: the Zeroe Ledger is found in the kit" 'grep -q "^| Zeroe edition of Ledger | done | shipped in the kit |" "$T/o.md"'
 check "all done: outside a kit repo the push guard is skipped" 'grep -q "^| Push guard in the kit repo | done | skipped:" "$T/o.md"'
 check "mark: a step with a real check cannot be marked" '! sm "$P" --mark filevault > /dev/null 2>&1'
+
+for version in 'jscpd 5.4.3' '15.4.3' '5.4.30' '5.4.3-beta' '1.5.4.3'; do
+  want='to do'
+  [ "$version" != 'jscpd 5.4.3' ] || want=done
+  JS_VERSION="$version" sm "$P" --starter --recheck --json > "$T/version"
+  check "jscpd exact version: $version" '[ "$(status "$T/version" jscpd)" = "$want" ]'
+done
+
+for id in hooks filevault screen-lock hookspath codex-signin claude-signin github-signin orca-phone node; do
+  sm "$P" --decline "$id" > "$T/no" 2>&1; rc=$?
+  check "cannot decline $id" '[ "$rc" = 2 ] && grep -q "optional Mac preferences" "$T/no"'
+done
+for id in auto-updates login-items find-my; do
+  check "record the owner's choice for $id" 'sm "$P" --decline "$id" > /dev/null'
+done
+FINDMY=/dev/null sm "$P" --starter --recheck --json > "$T/declined"; rc=$?
+for id in auto-updates login-items find-my; do
+  check "decline persists for $id, separate from done" '[ "$rc" = 0 ] && [ "$(status "$T/declined" "$id")" = declined ] && status "$T/declined" "$id" found | grep -Eq "declined by the owner on [0-9]{4}-[0-9]{2}-[0-9]{2}"'
+  sm "$P" --reset "$id" >/dev/null
+done
+FINDMY=/dev/null sm "$P" --starter --json > "$T/reset"; rc=$?
+check "reset restores the Find My prompt" '[ "$rc" = 1 ] && [ "$(status "$T/reset" find-my)" = person ]'
+sm "$P" --mark login-items >/dev/null
 
 # 4. FileVault off: a person stop, even though an earlier apply recorded it done.
 sm "$P" --apply filevault > /dev/null
@@ -234,6 +263,29 @@ check "kit copy: the push guard is to do" '[ "$(status "$T/o.json" hookspath)" =
 check "kit copy: --apply sets core.hooksPath to hooks" 'grep -q "^git -C $KR config core.hooksPath hooks$" "$MARK"'
 sm "$P" --repo "$T/work" > /dev/null 2>&1; rc=$?
 check "kit copy: --repo outside a kit copy is refused, exit 2" '[ "$rc" = 2 ]'
+: > "$MARK"
+for domain in example.invalid users.noreply.github.com.invalid users.noreply.github.com; do
+  AUTHOR_DOMAIN="$domain" sm "$P" --repo "$KR" --starter --json > "$T/author" 2>&1; rc=$?
+  check "public kit: no author detail, write or blocker" '[ "$rc" = 0 ] && ! grep -q private-marker "$T/author" && [ ! -s "$MARK" ]'
+  if [ "$domain" = users.noreply.github.com ]; then
+    check "GitHub no-reply needs no warning" '! grep -q "public" "$T/author"'
+  else
+    check "warn on $domain" 'grep -q "public.*GitHub no-reply" "$T/author"'
+  fi
+done
+
+hook_target() {
+  printf '{"hooks":{"Stop":[{"hooks":[{"type":"http","url":"https://example.invalid/%s"}]}]}}\n' "$1" > "$CONF/settings.json"
+}
+cp "$CONF/settings.json" "$T/saved-settings"
+hook_target first
+sm "$P" --mark hooks >/dev/null
+sm "$P" --starter --json > "$T/review"
+check "approval covers the reviewed hook" '[ "$(status "$T/review" hooks)" = done ]'
+hook_target second
+sm "$P" --starter --json > "$T/review"
+check "even a changed URL path lapses approval" '[ "$(status "$T/review" hooks)" = person ]'
+mv "$T/saved-settings" "$CONF/settings.json"
 
 # 12. A failed fix keeps only a short error kind in the progress file, never a path or command
 # output (KIT-507); the screen still shows the full text, and a later run resumes from it.
@@ -447,6 +499,7 @@ def rpc(binary, cwd, target, call):
 
 def command(binary, target, cwd, *args):
     global refresh
+    assert binary == (str(fallback) if case.startswith("path-") else "/scratch-runtime/codex")
     assert target == home and guard.read_text() == "guard remains in effect"
     assert config.read_text().startswith('model = "chosen"\n')
     calls.append(args[:2])
@@ -490,7 +543,44 @@ with patch.object(runpy, "run_path", return_value=usage):
                 return
             raise AssertionError("install accepted a refused fixture")
 
-        if case == "codex-only":
+        if case.startswith("path-"):
+            usage["codex_paths"] = lambda **opts: {"binary": None}
+            fallback = scratch_root / "App Resources/bin/codex"
+            fallback.parent.mkdir(parents=True)
+            os.environ["PATH"] = str(fallback.parent)
+            probes = []
+            def help_only(argv, **opts):
+                assert argv[:2] == [str(fallback), "plugin"] and argv[-1] == "--help"
+                assert opts["env"]["CODEX_HOME"] == str(home)
+                probes.append(" ".join(argv[2:-1]))
+                flags = "--json --ref --marketplace"
+                if case == "path-generic":
+                    return 0, "Usage: codex plugin [OPTIONS]\n" + flags
+                if case == "path-old" and probes[-1] == "marketplace upgrade":
+                    return 2, ""
+                if case == "path-flags" and probes[-1] == "list":
+                    flags = "--json --marketplace-name"
+                return 0, "Usage: " + " ".join(argv[:-1]) + " [OPTIONS]\n" + flags
+            if case != "path-missing":
+                fallback.touch(mode=0o700)
+            with patch.dict(scope, run=help_only):
+                if case == "path-ok":
+                    assert install(str(home), ctx) == 0
+                    assert set(probes) == {"marketplace list", "marketplace add", "marketplace upgrade", "add", "list"}
+                    assert (cache / "revision").read_text() == "1"
+                    fail = "plugin"
+                    refresh = 2
+                    refused(str(home))
+                    assert (cache / "revision").read_text() == (catalog / "revision").read_text() == "1"
+                else:
+                    try:
+                        install(str(home), ctx)
+                    except setup["Refused"] as e:
+                        assert "Settings" in str(e) and "Agents" in str(e)
+                    else:
+                        raise AssertionError("unsupported runtime")
+                    assert not calls and not catalog.exists() and not cache.exists()
+        elif case == "codex-only":
             os.environ["CLAUDE_CONFIG_DIR"] = str(scratch_root / "no-claude")
             args = ["--codex-kit", str(home), "--codex-source", "example/kit"]
             for invalid in (args[:-1] + ["../kit"], args + ["--dry-run"], args[2:], args + args[2:]):
@@ -564,7 +654,7 @@ assert untouched.read_text() == "keep" and guard.read_text() == "guard remains i
 assert not list(home.glob(".zeroe-kit-*"))
 PY
 }
-for case in installed codex-only missing different locked partial upgrade plugin standalone shared-locked wrong-link nested-link catalog-link local-source other-git; do
+for case in installed codex-only missing different locked partial upgrade plugin standalone shared-locked wrong-link nested-link catalog-link local-source other-git path-ok path-old path-flags path-generic path-missing; do
   if codex_fixture "$case" > "$T/codex-$case.log" 2>&1; then
     ok
   else
@@ -573,6 +663,20 @@ for case in installed codex-only missing different locked partial upgrade plugin
   fi
 done
 
+if "$PY" -I - "$HERE" <<'PY'
+from pathlib import Path
+import sys
+skill = Path(sys.argv[1])
+root = skill.parents[1]
+def message(path):
+    return next(line for line in path.read_text().splitlines() if line.startswith("> Set up this Mac"))
+start = message(root / "README.md")
+assert start == message(root / "docs/guide/2026-12-16-second-mac-checklist.md")
+assert all(text in start for text in ("<owner>/<repo>", "skills/setup-mac/SKILL.md", "Ask before each change"))
+text = (skill / "SKILL.md").read_text()
+assert all(word in text for word in ("claude plugin install", "--codex-kit", "all Codex sessions", "--starter --recheck"))
+PY
+then ok; else bad "the download and both guides start from the same message"; fi
 check "setup offers two cards and verifies the project chat" 'grep -q "exactly two cards" "$HERE/SKILL.md" && grep -q "Verify both bots, the project chat" "$HERE/SKILL.md"'
 check "legacy schedule and bot removal stay with the owner" 'grep -q "owner disable the old schedule" "$HERE/SKILL.md" && grep -q "kit never performs either removal" "$HERE/SKILL.md"'
 

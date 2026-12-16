@@ -30,6 +30,10 @@ if tool != "orca" or os.getenv("LOG_ORCA"):
     with (home / "calls").open("a") as log:
         print(tool, *args, file=log)
 if tool == "orca":
+    if os.getenv("CLOSED"):
+        sys.exit("no connection")
+    if os.getenv("BAD_LIST"):
+        sys.exit(0)
     print('[{"name":"orchestrator"},{"name":"pm-app"}]')
 elif tool == "claude":
     base = home / ".claude/plugins"
@@ -200,6 +204,9 @@ for case in ("Claude", "Codex", "both", "prod", "Claude fails", "Codex fails", "
         changed = [str(p) for p in before.keys() | after.keys() if before.get(p) != after.get(p)]
         check("Preview ID" in preview and not changed, case + " preview leaves the home untouched" + (str(changed) if changed else ""))
         if case == "both":
+            offline = run("--check", CLOSED="1")
+            check("bots were not checked" in offline and "Preview ID" in offline and snapshot() == before,
+                  "pending kit updates explain that bots were not checked")
             check("to prod" not in preview, "a prod tag alone keeps both clients on main")
             check(preview.count("Make setup easier (#42)") == 1 and "Welcome new users (#43)" in preview,
                   "both GitHub merge title forms, shown once")
@@ -252,6 +259,13 @@ for case in ("Claude", "Codex", "both", "prod", "Claude fails", "Codex fails", "
         check("Up to date" in run(yes="yes") and len(out.splitlines()) == 1 and not run("--hint")
               and snapshot() == before, case + " repeat is silent except for one current line")
         if case == "both":
+            offline = run("--check", CLOSED="1")
+            check(all(tool + " " + env["TARGET"][:12] in offline for tool in ("Claude", "Codex"))
+                  and "bots were not checked" in offline and "Preview ID" not in offline and snapshot() == before,
+                  "current kits report both versions when Orca is closed")
+            check("Orca did not answer" in run(yes="yes", CLOSED="1", code=1) and snapshot() == before,
+                  "closed Orca still blocks actual bot refresh")
+            check("not JSON" in run("--check", BAD_LIST="1", code=1), "bad bot data is still an error")
             memory = soul.with_name("MEMORY.md")
             chat = soul.with_name("chat.json")
             put(memory, "remember")
