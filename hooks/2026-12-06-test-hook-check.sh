@@ -318,13 +318,13 @@ for name, target in [
 commands = ["curl -s -X POST -H 'Content-Type: application/json' --data-binary @- " + local, "curl " + local + " https://remote.invalid", "curl " + local + " $DEST",
             "curl " + local + " remote.invalid", "curl " + local + " && ssh host", "curl -L " + local]
 entries = [{"type":"command","command":cmd} for cmd in commands[1:]]
-orca = [{"type":"http","url":local}] * 32
+events = [{"type":"http","url":local}] * 32
 for name, tail in (("local-only", ""), ("also-remote", "\ncurl $OTHER")):
     path = config / name
     path.write_text("#!/bin/sh\ncurl " + local + tail)
     entries.append({"type":"command","command":str(path)})
 (config / "settings.json").write_text(json.dumps({"enabledPlugins":enabled, "hooks":{
-    "Stop":[{"hooks":entries + orca}], "SessionStart":[{"hooks":[{"type":"command","command":commands[0]}]}]}}))
+    "Stop":[{"hooks":entries + events}], "SessionStart":[{"hooks":[{"type":"command","command":commands[0]}]}]}}))
 (config / "plugins/installed_plugins.json").write_text(json.dumps({"plugins":plugins}))
 PY
 run_check > "$TMP/grouped"
@@ -335,12 +335,73 @@ done
 for plugin in mixed unknown suffix userinfo bad-port damaged unreadable; do
   check "$plugin stays flagged once" test "$(grep -c "$plugin@example.*NETWORK:" "$TMP/grouped")" = 1
 done
-check "the app's 32 local events need no approval" grep -qi 'orca.*stays on this Mac' "$TMP/grouped"
+check "32 local HTTP events need no approval" grep -Fq '127.0.0.1:4318 (loopback)  stays on this Mac' "$TMP/grouped"
+check "a URL containing orca does not identify the app" test "$(grep -c ' / Orca ' "$TMP/grouped")" = 0
 check "a literal local POST is listed separately" grep -q 'curl.*stays on this Mac' "$TMP/grouped"
 check "one review for curl with all five unsafe commands" grep -Eq 'curl.*NETWORK:.*5 hooks' "$TMP/grouped"
 check "a literal loopback helper is local" grep -q 'local-only.*stays on this Mac' "$TMP/grouped"
 check "an unknown second target in the helper stays flagged" grep -q 'also-remote.*NETWORK:' "$TMP/grouped"
 check "seven plugins, curl, mixed helper and original project guard" test "$(grep -c 'NETWORK:' "$TMP/grouped")" = 10
+
+echo "== the home folder as project, and inline shell hooks =="
+H="$TMP/fixture"
+P="$H"
+mkdir -p "$H/.claude" "$H/.orca/agent-hooks" "$H/other" "$H/link/.claude"
+python3 -I - "$H" <<'PY'
+import json, sys
+from pathlib import Path
+home = Path(sys.argv[1])
+orca = ".orca/agent-hooks/claude-hook.sh"
+def script(name, body):
+    (home / name).write_text("#!/bin/sh\nset -eu\n" + body + "\n")
+
+def inline(name):
+    return 'if [ -f "$HOME/%s" ]; then /bin/bash "$HOME/%s"; fi' % (name, name)
+
+local = 'curl -sS -X POST "http://127.0.0.1:${PORT}/events"'
+script(orca, 'payload=$(cat)\n' + local.replace("-X POST", '-X POST -H "Content-Type: application/json" -d "$payload"'))
+commands = [inline(orca)] * 16
+script("other/claude-hook.sh", local)
+commands.append(inline("other/claude-hook.sh"))
+script("other/claude-hook.py", "print('sibling')")
+script("socket.sh", 'echo "event" > /dev/tcp/127.0.0.1/$PORT')
+commands.append(inline("socket.sh"))
+script("second.sh", "curl https://outside.invalid/path")
+commands.extend([inline(orca) + '; "$HOME/second.sh"', inline(orca) + "; curl https://inline.invalid/path"])
+for name, extra in (("fixed", ""), ("remote", "curl https://second.invalid"),
+                    ("variable", 'curl "https://$HOST:80/path"'), ("unreadable", 'curl "$DEST"'),
+                    ("bare", "curl second.invalid"), ("same", local + " intranet"),
+                    ("dynamic", local + ' "$HOST"'), ("suffix", "curl http://127.0.0.1.remote.invalid")):
+    script(name + ".sh", local.replace('${PORT}', "1234") + "\n" + extra)
+    commands.append(inline(name + ".sh"))
+commands.extend(['for i in 1; do "$HOME/second.sh"; done',
+                 'case "$x" in *) "$HOME/second.sh";; esac', '[ -f "$HOME/second.sh" ] && "$HOME/second.sh"'])
+settings = {"hooks":{"Stop":[{"hooks":[{"type":"command","command":cmd} for cmd in commands]}]}}
+user = home / ".claude/settings.json"
+user.write_text(json.dumps(settings))
+(home / "link/.claude/settings.json").symlink_to(user)
+(home / "link/.claude/settings.local.json").write_text(json.dumps(
+    {"hooks":{"Stop":[{"hooks":[{"type":"command","command":inline("second.sh")}]}]}}))
+PY
+run_check > "$TMP/home-review"
+review() { grep -F "user settings / $1  NETWORK:" "$TMP/home-review"; }
+check "home settings are read once as user settings" test "$(grep -c '^Stop .*project settings' "$TMP/home-review")" = 0
+check "the exact home script has one Orca review covering 16 hooks" grep -Eq 'user settings / Orca  NETWORK: .*16 hooks,' "$TMP/home-review"
+check "a shell port still needs confirmation for the only address found" has "$(review Orca)" "Only this Mac's own address (127.0.0.1) was found. Please confirm"
+check "a different path with the same filename keeps its own name" has "$(review claude-hook.sh)" "Please confirm"
+check "a shell socket stays in review even with a loopback host" has "$(review socket.sh)" "Only this Mac's own address (127.0.0.1) was found."
+check "a second script and its destination are both visible" grep -Eq 'Orca.*second.sh.*NETWORK:.*outside.invalid' "$TMP/home-review"
+check "an extra inline destination stays visible" grep -Eq 'Orca.*NETWORK:.*inline.invalid' "$TMP/home-review"
+check "a different shell script with a fixed port gets the same explanation" has "$(review fixed.sh)" "Only this Mac's own address (127.0.0.1) was found. Please confirm"
+for name in remote variable unreadable bare same dynamic suffix; do
+  check "$name prevents a local-only explanation" has "$(review "$name.sh")" "cannot verify destination"
+done
+check "for, case and bracket commands are named for their script" has "$(review second.sh)" "3 hooks,"
+check "no shell keyword or unknown command review" test "$(grep -Ec ' / (unknown command|if|for|case)  NETWORK:' "$TMP/home-review")" = 0
+P="$H/link"
+run_check > "$TMP/linked-review"
+check "a symlink to user settings is not listed twice" test "$(grep -c '^Stop .*project settings' "$TMP/linked-review")" = 0
+check "a separate project file is still reviewed" grep -q 'project local settings / second.sh  NETWORK: .*outside.invalid' "$TMP/linked-review"
 
 echo "== usage =="
 HOME="$H" "$CHECK" --project "$TMP/missing" >/dev/null 2>&1

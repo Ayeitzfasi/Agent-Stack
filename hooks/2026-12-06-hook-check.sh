@@ -200,8 +200,14 @@ def net_hits(text):
 
 # Deliberately narrow. Do not infer a destination from a substring of a URL,
 # a variable, an option value, or the first address of several.
-LOCAL_URL = re.compile(r"https?://(?:localhost|127(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}|\[::1\])"
-                       r"(?::([0-9]{1,5}))?(?:/[a-z0-9_./~-]*)?", re.I | re.ASCII)
+LOOPBACK = r"(?:localhost|127(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}|\[::1\])"
+LOCAL_URL = re.compile(r"https?://" + LOOPBACK + r"(?::([0-9]{1,5}))?(?:/[a-z0-9_./~-]*)?", re.I | re.ASCII)
+# For the review explanation only. A variable port never makes a script safe to run.
+PORT = r"(?:[0-9]{1,5}|\$(?:\w+|\{\w+\}))"
+REVIEW_URL = re.compile(r"https?://(" + LOOPBACK + r")(?::" + PORT + r")?(?:[/?#].*)?", re.I | re.ASCII)
+REVIEW_SOCKET = re.compile(r"(" + LOOPBACK + r")/" + PORT + r"""(?=$|[\s"';&|)])""", re.I | re.ASCII)
+ORCA_SCRIPT = os.path.join(home, ".orca", "agent-hooks", "claude-hook.sh")
+SHELLS = {"/bin/sh", "/bin/bash", "/bin/zsh"}
 
 
 def local_url(value):
@@ -209,56 +215,116 @@ def local_url(value):
     return bool(match and (not match[1] or 0 < int(match[1]) <= 65535))
 
 
-def local_command(text):
+def local_command(text, *, explain=False):
+    """Strict for local classification. For review text only, allow ports and payloads from shell variables."""
     try:
         words = shlex.split(text)
     except ValueError:
         return False
-    if not words or words[0] not in ("curl", "/usr/bin/curl"):
+    if not words:
+        return False
+    if explain and words[0] == "wget":
+        targets = [word for word in words[1:] if word not in ("-q", "--quiet")]
+        return bool(targets) and all(REVIEW_URL.fullmatch(word) for word in targets)
+    if words[0] not in ("curl", "/usr/bin/curl"):
         return False
     urls = 0
     args = iter(words[1:])
     for word in args:
-        if local_url(word):
+        if local_url(word) or (explain and REVIEW_URL.fullmatch(word)):
             urls += 1
         elif re.fullmatch(r"-[fsSq]+|--(?:silent|fail|show-error)", word):
             continue
-        elif word in ("-X", "--request") and next(args, "") == "POST":
-            continue
-        elif word in ("-d", "--data", "--data-binary") and next(args, "") == "@-":
-            continue
-        elif word in ("-H", "--header") and next(args, "").lower() == "content-type: application/json":
-            continue
-        elif word in ("-m", "--max-time", "--connect-timeout") and next(args, "").isdigit():
-            continue
         else:
+            value = next(args, None)
+            if value is None:
+                return False
+            if word in ("-X", "--request") and (explain or value == "POST"):
+                continue
+            if word in ("-d", "--data", "--data-binary") and (explain or value == "@-"):
+                continue
+            if word in ("-H", "--header") and (explain or value.lower() == "content-type: application/json"):
+                continue
+            if word in ("-m", "--max-time", "--connect-timeout") and (explain or value.isdigit()):
+                continue
+            if explain and word in ("--data-raw", "--json", "--noproxy", "-o", "--output"):
+                continue
             return False
     return urls > 0
 
 
-def app_name(command, htype):
+def app_name(command, htype, files, inline_hits):
     if htype == "http":
-        if local_url(command) and re.search(r"\borca\b", command, re.I):
-            return "Orca"
         match = URL.fullmatch(command)
         return match.group(2) if match and match.group(2) else "unknown HTTP hook"
     if htype != "command":
         return str(htype)
+    # A wrapper's first word may be a shell keyword. Use all the scripts it names.
+    names = []
+    for path in files:
+        if path in SHELLS:
+            continue
+        if path == ORCA_SCRIPT:
+            names.insert(0, "Orca")
+        elif Path(path).suffix in CODE_EXT or os.access(path, os.X_OK):
+            name = os.path.basename(path)
+            names.append(name if name != "Orca" else "script named Orca")
+    if names:
+        if "Orca" in names and inline_hits:
+            names.append("inline command")
+        return " + ".join(names)
     try:
         program = os.path.basename(shlex.split(command)[0])
-        if re.fullmatch(r"[\w.-]+", program):
-            return program
+        if re.fullmatch(r"[\w.-]+", program) and program not in ("if", "case", "for", "while", "until"):
+            return program if program != "Orca" else "command named Orca"
     except (ValueError, IndexError):
         pass
-    return "unknown command"
+    return "inline shell"
 
 
 reviews = {}
 UNKNOWN = "cannot verify destination"
 
 
-def record(label, evidence, hits=(), local=False, count=0):
-    group = reviews.setdefault(label, {"hits": [], "local": False, "count": 0, "digest": hashlib.sha256()})
+def review_hosts(parts):
+    """Describe literal hosts in a shell hook. Never change its review or timing decision."""
+    hosts = set()
+    for text in parts:
+        if text is None:
+            return None
+        for line in re.sub(r"\\\r?\n", " ", text).splitlines():
+            # Inspect every endpoint before redaction. A second host or an
+            # unreadable target anywhere rules out the loopback explanation.
+            for token in NET.finditer(line):
+                word = token.group()
+                tail = line[token.end():]
+                if "://" in word:
+                    match = REVIEW_URL.fullmatch(word.rstrip(";"))
+                    if not match or word.count("://") != 1:
+                        return None
+                    hosts.add(match[1])
+                elif word.startswith("/dev/"):
+                    match = REVIEW_SOCKET.match(tail)
+                    if not match:
+                        return None
+                    hosts.add(match[1])
+                elif word in ("curl", "wget"):
+                    request = re.split(r"[;|)]|\s+\d*>", tail, 1)[0]
+                    if not local_command(word + request, explain=True):
+                        return None
+                else:
+                    return None
+    return hosts or None
+
+
+def record(label, evidence, hits=(), local=False, count=0, hosts=None):
+    group = reviews.setdefault(label, {"hits": [], "local": False, "count": 0, "digest": hashlib.sha256(),
+                                       "hosts": set()})
+    if hits and group["hosts"] is not None:
+        if hosts:
+            group["hosts"].update(hosts)
+        else:
+            group["hosts"] = None
     # A path, argument or hook body can change without changing the redacted display.
     group["digest"].update(json.dumps(evidence, sort_keys=True).encode() + b"\0")
     group["count"] += count
@@ -311,7 +377,7 @@ def files_named(command, args, root):
                     extra.append(p)
         except OSError:
             pass
-    return sorted(set(found + extra))
+    return found, sorted(set(found + extra))
 
 
 def names_project(command, args, root):
@@ -427,7 +493,19 @@ def add_hooks(hooks_obj, source, root, on, by_project=False):
 enabled = {}
 enabled_trusted = {}
 read_from = []
+seen_settings = set()
 for label, path, own in SETTINGS:
+    # User settings come first. The home project and symlinks can name the very same file.
+    try:
+        info = os.stat(path)
+    except OSError:
+        if os.path.lexists(path):
+            record(label, None, [UNKNOWN])
+        continue
+    identity = (info.st_dev, info.st_ino)
+    if identity in seen_settings:
+        continue
+    seen_settings.add(identity)
     d = read_json(path)
     if not isinstance(d, dict):
         if os.path.lexists(path):
@@ -556,6 +634,8 @@ try:
         label = plugin_labels.get(r["root"])
         raw = " ".join([command, *args])
         hits = net_hits(raw)
+        inline_hits = bool(hits)
+        parts = [raw]
         local = False
         if htype == "http":
             local = local_url(command) and command == h.get("url") and not h.get("args") and not h.get("command")
@@ -569,24 +649,35 @@ try:
             hits = hits or [UNKNOWN]
         if local:
             hits = []
-        r["files"] = files_named(command, args, r["root"]) if htype == "command" else []
+        # Scan same-stem siblings too, but only name scripts the command itself mentions.
+        named, r["files"] = files_named(command, args, r["root"]) if htype == "command" else ([], [])
         evidence = [r["event"], r["matcher"], h]
         for f in r["files"]:
             text = read_text(f)
             evidence.append([f, text])
-            if local_script(text):
+            if f not in SHELLS:
+                parts.append(text)
+            if f == ORCA_SCRIPT:
+                # Keep the shell wrapper in review even if its only visible target is local.
+                hits.extend(net_hits(text) or [UNKNOWN])
+            elif local_script(text):
                 local = True
             else:
                 hits.extend(file_hits(f, text, r["source"] == "plugin zeroe-agentic@zeroe"))
         if htype == "command" and not r["files"] and any(
                 key in raw for key in ("CLAUDE_PLUGIN_ROOT", "CLAUDE_PROJECT_DIR")):
             hits.append(UNKNOWN)
+        hosts = None
         if not label and (hits or local):
-            label = r["source"] + " / " + app_name(command, htype)
+            label = r["source"] + " / " + app_name(command, htype, named, inline_hits)
+            if hits and htype == "command":
+                hosts = review_hosts(parts)
+                if not hosts and (r["files"] or any("://" in hit for hit in hits)):
+                    hits.append(UNKNOWN)
             if local and not hits:
                 label += " (loopback)"
         if label:
-            record(label, evidence, hits, local, count=1)
+            record(label, evidence, hits, local, count=1, hosts=hosts)
         r["network"] = bool(hits or local)
         if r["network"]:
             flags.append("see summary")
@@ -705,7 +796,14 @@ for kind, title in (("quiet", "Plugins with no network flags"), ("local", "Local
             continue
         line = "  " + " ".join(redact(label).split())
         if hits:
-            line += "  NETWORK: " + ", ".join(hits)
+            if group["hosts"]:
+                addresses = sorted(group["hosts"])
+                noun = "address" if len(addresses) == 1 else "addresses"
+                verb = "was" if len(addresses) == 1 else "were"
+                line += ("  NETWORK: Only this Mac's own %s (%s) %s found. Please confirm this hook may stay on."
+                         % (noun, ", ".join(addresses), verb))
+            else:
+                line += "  NETWORK: " + ", ".join(hits)
             line += " (%d hook%s, %s)" % (group["count"], "" if group["count"] == 1 else "s",
                                           group["digest"].hexdigest()[:16])
         elif group["local"]:
