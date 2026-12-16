@@ -1,6 +1,6 @@
 # Agent-Stack open work
 
-**Last reconciled** 17 December 2026 (reconciled session 231, merge 55b54f7). Session 223 came with the import. Its decisions remain under OQ-831, OQ-832 and OQ-833.
+**Last reconciled** 17 December 2026 (reconciled session 236, merge d334d5b). Session 223 came with the import. Its decisions remain under OQ-831, OQ-832 and OQ-833.
 
 Archive ID floors, KIT-656, OQ-830, V-55, BUG-39
 
@@ -10,14 +10,14 @@ KIT numbers identify work. P numbers are archived plan lines, G and C identify g
 
 ### One bot per project
 
-On 16 December 2026 the owner decided that each project gets its own project manager bot and the owner works with it in its Home chat. The bot learns the project end to end, keeps its own `SOUL.md` and `MEMORY.md` current, and starts, checks and merges the agents’ work itself. This replaces decision 116 and removes the coordinator session and shared orchestrator.
+[Decision 121](docs/2026-12-06-decisions.md) records the owner’s 16 December choice. One requested project bot manages work in its private Home through the existing `/coordinate` loop. The current manager stays responsible until an owner-requested handover is verified. Only a person releases.
 
-1. **KIT-670 · Create a project bot** — Add a skill that creates the bot, teaches it the whole project and keeps its `SOUL.md` and `MEMORY.md` current. Record the numbered decision in this first build session.
-2. **KIT-671 · Run the loop from Home chat** — Let the bot own the run, start agents and wake when an agent finishes or checks complete. Have it check the work, merge eligible pull requests into `main` and clean up.
-3. **KIT-672 · Move setup and guidance to project bots** — Change `setup-mac`, `new-project`, `adopt-repo`, the guides and the instructions. Retire the shared orchestrator and Knowledge bots without deleting anyone’s existing bots.
-4. **KIT-673 · Set up Orca on request** — Let the project bot configure schedules, projects, its own connectors and settings for the owner. Sign-ins, passwords, Mac permissions, folder trust and hook approval stay with the owner.
-5. **KIT-674 · Stop repeat hook approvals after kit updates** — Codex cannot show the approval prompt in bot chats. Kit hooks fail there until the owner approves them in a terminal tab. Avoid repeat prompts while keeping approval with the owner.
-6. **KIT-675 · After the release, use testing and feedback to plan the next build** — Add staging and user testing. Assign an agent to bugs found there. Turn telemetry and user requests into the next product requirements document (PRD) for a person to approve.
+1. **KIT-674 · Review Codex hooks after kit updates** — Open. The owner chose to keep all hooks and review them personally in a fresh Codex terminal. Bot chat cannot show the approval prompt. On 17 December, read-only installer previews before and after opening a new terminal showed the installed kit change from `867dca11c4ca` to `4b14e7bdf355` with four hooks needing review. Recheck trust after updates. Neither prior approval nor changing chats guarantees it.
+2. **KIT-675 · After the release, use testing and feedback to plan the next build** — Live testing is pending. Add staging and user testing, assign an agent to bugs found there and use telemetry and user requests to draft the next product requirements document (PRD) for a person to approve.
+
+**At the next owner-led project bot trial**, verify installed Home support, bot creation, read-only learning, approval before saving, requested setup and scheduled delivery. Exercise handover, a linked worker, a CI wake-up, merge checks and cleanup. Home checks the actual item states (`planned`, `in_progress`, `waiting`) and worker scope. Incomplete lists block progress. A completed repair stays in `fixing` until the coordinator verifies it and moves it to `waiting-checks`.
+
+Keep the same Home for an idle run. Replacing it may leave the run unbound even with queued files. For an owner-requested replacement, verify the checkpoint and Orca’s transfer receipt for the same bot and run. If ownership is unclear, stop without rebinding. See the [Home handover procedure](skills/coordinate/2026-12-17-home-chat.md#owner-requested-home-refresh-after-hook-approval).
 
 ### Before the first release
 
@@ -216,6 +216,90 @@ These follow-ups add no release gates.
 - Use file identity so aliases count once and distinct files with identical contents still count separately.
 - To undo, revert the identity check and compare paths again.
 
+**OQ-851 · What can a bot do without a run?** (17 Dec 2026, session 232, new-oq-1)
+
+- Let the bot claim the project or limit it to a draft.
+- Allow read-only learning and a draft. An unchecked claim could create two managers.
+- To lift the hold, verify Home registration through the loop from session 233.
+
+**OQ-852 · Can daily upkeep save notes automatically?** (17 Dec 2026, session 232, new-oq-2)
+
+- Save each refresh automatically or ask the owner to review each change.
+- Keep approved daily refreshes read-only. Require separate approval to save so stale or injected material cannot silently change instructions.
+- To undo, revise the save step only if the owner changes the approval policy.
+
+**OQ-853 · How should we test learning without a real bot?** (17 Dec 2026, session 232, new-oq-3)
+
+- Build a simulator or use the route verifier in temporary checkouts with written scenarios.
+- Use the verifier and scenarios to exercise the real ownership checks with synthetic evidence.
+- Replace the paper exercise with an owner-led trial when authorised.
+
+**OQ-854 · Should Home run a separate loop?** (17 Dec 2026, session 233, new-oq-1)
+
+- Build a second loop or reuse the existing round.
+- Reuse the round so Home and terminal work share the same limits, checks and Ledger.
+- To undo, revert the Home entry point and use terminal rounds only.
+
+**OQ-855 · Does a missing terminal handle establish a vacancy?** (17 Dec 2026, session 233, new-oq-2)
+
+- Infer a vacancy or require explicit transfer and match the Home, repository ID and generation.
+- Require the transfer and all three matches. A live chat can have a null handle.
+- To undo, suspend transfers until Orca provides an equivalent ownership check.
+
+**OQ-856 · How should Home resume work?** (17 Dec 2026, session 233, new-oq-3)
+
+- Poll continuously or end the turn and resume on a report or scheduled wake-up.
+- Use native worker reports and one item-linked CI wait per pull request head with a deadline. This keeps one consumer for each report.
+- To undo, remove the wait and use authorised manual wake-ups.
+
+**OQ-857 · Can a replacement Home take an unbound run?** (17 Dec 2026, session 233, new-oq-4)
+
+- Bind the run again or require Orca to transfer ownership and provide a matching receipt.
+- Require native transfer after an owner-approved checkpoint. The CLI hides the coordinator chat ID and cannot condition a bind on the expected generation. Rebinding could displace another manager.
+- To undo, remove the refresh command and keep a fixed Home ID.
+
+**OQ-858 · How much of an item or worker list can Home trust?** (17 Dec 2026, session 233, new-oq-5)
+
+- Combine multiple pages or require a single complete page.
+- Hold on partial results or a continuation. One complete page keeps start counts and item checks consistent.
+- To lift the limit, verify that all pages refer to the same snapshot before combining them.
+
+**OQ-859 · How should we test requested setup?** (17 Dec 2026, session 234, new-oq-1)
+
+- Wrap live Orca commands or compare synthetic observations offline.
+- Use the offline planner so tests cannot change Orca.
+- Replace it when a native preview covers the same checks.
+
+**OQ-860 · Where should schedules run and deliver results?** (17 Dec 2026, session 234, new-oq-2)
+
+- Inherit destinations, send external copies or specify Home for both.
+- Set both destinations to the verified Home so event results also stay in the owner’s chat.
+- To add other destinations, require explicit authorisation and tests that read back the saved choices.
+
+**OQ-861 · Which settings may the bot change?** (17 Dec 2026, session 234, new-oq-3)
+
+- Change global preferences or use the supported repository visibility override where permitted.
+- Limit changes to that override and give the owner steps for interface preferences. Global changes would affect unrelated projects.
+- To undo, restore the previous override or switch value.
+
+**OQ-862 · Where should setup check management rights?** (17 Dec 2026, session 236, new-oq-1)
+
+- Add a second inventory or reuse `/project-bot`.
+- Reuse the skill because it already checks conflicts, evidence and consent.
+- To undo, revert the setup references to the skill.
+
+**OQ-863 · How should older bot setup commands behave?** (17 Dec 2026, session 236, new-oq-2)
+
+- Remove the command, rewrite marked files or keep the command without making changes.
+- Keep it without writes. Older updaters call the new copy and edited files can still carry markers.
+- To undo, revert the compatibility and updater changes together after review.
+
+**OQ-864 · How should a stale chat resume?** (17 Dec 2026, session 236, new-oq-3)
+
+- Reset the chat or check a fresh terminal and require a supported `/coordinate` handover for replacement.
+- Check the terminal and require handover. The old Home cannot receive mail after replacement.
+- Withdraw the optional new-chat step if continuity cannot be verified.
+
 ## Resolved (carried for the resolution trail)
 
 - **Hands-on merges (task label)** — RESOLVED (session 225, merged 16 Dec 2026). Decision 120 and core rule 8 cover work without a coordinator run. Merged as PR #3, merge commit ad54040.
@@ -226,3 +310,7 @@ These follow-ups add no release gates.
 - **KIT-658 · Align merge guidance** — RESOLVED (session 229, merged 16 Dec 2026). Scoped the starter, house conventions, reverts and maps to decision 120. See KIT-660 for the remaining Ledger wording. Merged as PR #6, merge commit 80bc6b8.
 - **KIT-665 · Explain Codex refresh and hook review** — RESOLVED (session 230, merged 16 Dec 2026). The [upgrade guide](docs/2026-12-13-kit-upgrade-procedure.md#when-codex-refreshes-the-kit-by-itself) explains why following `main` can trigger another review at startup and when to switch to `prod`. Merged as PR #8, merge commit 1a29295.
 - **KIT-666 · Start Mac setup with one message** — RESOLVED (session 231, merged 16 Dec 2026). The expanded task includes the session 228 preview issue. Version checks now continue with Orca closed. See BUG-42 through BUG-47 for the fixes and KIT-668 for the real trial. Merged as PR #9, merge commit 55b54f7.
+- **KIT-670 · Create a project bot** — RESOLVED (session 232, merged 16 Dec 2026). Decision 121 and the learning skill cover one requested bot and owner-reviewed changes to private `SOUL.md` and `MEMORY.md` files. Merged as PR #13, merge commit a87605d.
+- **KIT-671 · Run the loop from Home chat** — RESOLVED (session 233, merged 16 Dec 2026). Home reuses the round for linked starts, reports, checks, eligible merges into `main` and cleanup. Merged as PR #14, merge commit 4b14e7b.
+- **KIT-673 · Set up Orca on request** — RESOLVED (session 234, merged 16 Dec 2026). Setup previews and verifies the exact approved change without asking twice. Sign-ins, permissions and trust stay with the owner. Merged as PR #12, merge commit 867dca1.
+- **KIT-672 · Move setup and guidance to project bots** — RESOLVED (session 236, merged 16 Dec 2026). Setup, new projects and adoption use one verified Home. Legacy commands leave existing bots alone. Merged as PR #15, merge commit d334d5b.
