@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-17 · **Brief:** [`BRIEF-session-232-project-bot.md`](./BRIEF-session-232-project-bot.md) · **Branch:** `session-232-kit670-project-bot`
 **Disposition:** **DONE**, not merged yet. Skill and offline checks only.
-**PR:** Pending
+**PR:** #13 — "Session 232: Teach a project bot to learn its project in Home chat"
 **Effort:** Not measured. No session time or token totals available.
 
 ## What changed
