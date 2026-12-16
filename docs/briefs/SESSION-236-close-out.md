@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-17 · **Brief:** [BRIEF-session-236-project-bot-guidance.md](./BRIEF-session-236-project-bot-guidance.md) · **Branch:** `session-236-kit672-project-bot-guidance`
 **Disposition:** DONE, not merged yet. Offline verification only.
-**PR:** Pending.
+**PR:** #15 — "Session 236: Start setup in one verified project bot Home"
 **Effort:** Not measured. No session totals available.
 
 ## What changed
