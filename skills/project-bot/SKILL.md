@@ -105,4 +105,6 @@ Read back the approved additions and verify prior content is unchanged. Report e
 - For a proof job, have the owner pick one merged PR. Trace its requirement to one changed file and one relevant test. Return the merge revision, file and test locations, check outcome or unknown and any Ledger discrepancy. Have the owner verify the answer. No writes or dispatch.
 - For authorised work use the existing [`/coordinate <run id>`](../coordinate/SKILL.md) only from the verified bound Home when the installed loop supports it. It owns locking, workers, checks, merge eligibility and cleanup. Until supported, leave management pending. Never start a separate coordinator or a parallel loop. Keep hooks and managed settings active. Leave releases, spending, client permissions, sign-ins, machine permissions, trust, hook approval and referred changes to the owner. Never change a real database or deploy.
 
+For stale warnings follow [Codex hook review](../setup-mac/SKILL.md#codex-hook-review). Check a fresh terminal first. A new Home needs its owner’s direct permission, a clean handoff and verified continuity. Never treat a new chat ID as the saved binding.
+
 For a dry run without a real bot, use the [verification fixtures](2026-12-17-verification.md).

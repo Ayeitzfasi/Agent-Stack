@@ -200,8 +200,8 @@ python3 -I "$CHECK" overlap "$R" --pages 111 > "$TMP/o2.json"
 is "with the mirror off it owns nothing" "$TMP/o2.json" 'r["keep"]' "['111']"
 
 echo "== Adopt an existing checkout without a bot or template"
-if grep -q '#set-up-the-project-run-and-chat' "$HERE/SKILL.md" && grep -q 'Create no bot' "$HERE/SKILL.md"; then
-  ok "adoption uses the common run and chat setup"
+if grep -q 'setup-mac/SKILL.md#project-bot-home' "$HERE/SKILL.md" && grep -q 'client or unknown ownership' "$HERE/SKILL.md"; then
+  ok "adoption keeps the ownership stop before optional Home setup"
 else bad "adoption is missing project setup"; fi
 (
   export ZEROE_AGENTIC_DIR="$TMP/local" PATH="$TMP/bin:$PATH"
@@ -215,8 +215,12 @@ else bad "adoption is missing project setup"; fi
   git remote add origin git@github.com:example/existing.git || exit 1
   state="$HERE/../coordinate/2026-12-06-round-state.py"
   python3 -I "$state" init run_adopt --repo example/existing --repo-path "$PWD" >/dev/null || exit 1
-  for attempt in 1 2; do
-    python3 -I "$state" project-chat run_adopt --repo example/existing --repo-path "$PWD" --chat c1 --register >/dev/null || exit 1
+  python3 -I "$state" project-chat run_adopt --repo example/existing --repo-path "$PWD" --chat c1 --register >/dev/null || exit 1
+  for chat in c1 c1 other; do
+    python3 -I "$state" project-chat run_adopt --repo example/existing --repo-path "$PWD" --chat "$chat" >/dev/null 2>&1
+    rc=$?
+    if [ "$chat" = c1 ]; then [ "$rc" = 0 ] || exit 1
+    else [ "$rc" = 3 ] || exit 1; fi
   done
   test "$(python3 -I "$state" get run_adopt project_chat)" = c1 && test ! -e CLAUDE.md
 ) && ok "adoption reuses a chat on repeat setup" || bad "failed to connect existing repo"

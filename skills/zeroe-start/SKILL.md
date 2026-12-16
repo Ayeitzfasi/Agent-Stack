@@ -9,7 +9,7 @@ Set `KIT` in each command to the absolute folder two levels above this skill’s
 
 Greet the person in one sentence. The kit runs small tasks in Orca through checked pull requests. In Codex select a named skill with `/skills` or `$zeroe-agentic:<name>`. In Claude use `/zeroe-agentic:<name>`.
 
-With no option, run the Step 2 check silently. Name the detected tools and give just **one next step**. Show the first missing row's fix, or start `setup-mac` when they ask to continue. If setup and the project's run are already complete, suggest one small task in the orchestrator chat. Skip the tour and practice unless requested.
+With no option, run the Step 2 check silently. Name the detected tools and give just **one next step**. Show the first missing row's fix, or start `setup-mac` when they ask to continue. For a requested manager follow [Project bot Home](../setup-mac/SKILL.md#project-bot-home). Suggest work only in the verified bound Home when the installed `/coordinate` supports it. Skip the tour and practice unless requested.
 
 Read tables for the options below from `${KIT}/docs/guide/2026-12-12-kit-guide.md`.
 
@@ -31,14 +31,13 @@ With an option this skill does not know, it shows this table and asks which.
 - One table per step, from the guide. Before a table, at most two short sentences in plain words, unless the option is `short`.
 - `short` prints only tables: the Mac check's table, "Which one do I use" and "What always stays yours". No sentence before, between or after them.
 - Explain a word the first time it appears, with the guide's "Words used here" table (show it once, in step 1).
-- Ask one question at a time and wait for the answer. In the loop only the orchestrator asks, on its item.
-- When introducing setup, mention that after both bots exist, `setup-mac` offers “Only get pinged when you are needed” with an optional one-notification test.
+- Ask one question at a time and wait for the answer. In the loop only the verified manager asks, once on the project item.
 
 ## The steps
 
 ### Step 1: what this is
 
-Show the guide's **Words used here** and **The three layers and your place**. Say in one sentence that the person sits on top: they decide, sign in and release; the kit does the rest.
+Show the guide's **Words used here** and **Who does what**. Say in one sentence that the person sits on top: they decide, sign in and release; the kit does the rest.
 
 ### Step 2: a check of this Mac
 
@@ -56,7 +55,7 @@ Show the guide's **How the loop works**. Then say in one sentence that a person 
 
 ### Step 4: the practice run (optional, recommended)
 
-Offer to try a private project with `setup-mac` or reuse their existing project. In the orchestrator's project chat ask for a one-line README description. Show the pull request and its checks. Skip if they decline. No profile, connector or release is needed.
+Offer to try a private project with `setup-mac` or reuse their existing project. In the verified bound Home, ask for a one-line README description only with explicit work approval. Show the pull request and checks. Without Home loop support, offer a read-only `/project-bot prove` if installed, otherwise check `/skills`. Never start another manager. Skip if they decline. No profile, connector or release is needed.
 
 ### Step 5: your next move
 

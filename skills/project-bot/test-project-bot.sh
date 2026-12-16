@@ -50,6 +50,7 @@ check "no shared facts" section_has "Read the project" 'Keep client facts local'
 check "safe destinations" section_has "Save approved changes" 'SOUL.md' 'MEMORY.md' 'generated' 'symlink' 'YYYY-MM-DD' 'source'
 check "upkeep" section_has "Keep it useful" 'after each merge' 'daily' 'time zone' '/project-bot-setup' 'orca bot connectors --offer' '/coordinate' 'proof'
 
+check "stale warning defers to owner and handoff" section_has "Keep it useful" '#codex-hook-review' 'direct permission' 'clean handoff' 'new chat ID'
 # Run the exact read-only project-chat command from the skill. Never evaluate Markdown.
 route_command='python3 -I "$STATE" project-chat "$RUN" --repo "$REPO" --repo-path "$DIR" --chat "$CHAT"'
 check "real route check documented" grep -Fxq "$route_command" "$skill"

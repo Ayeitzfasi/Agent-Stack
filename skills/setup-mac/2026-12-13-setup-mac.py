@@ -937,10 +937,14 @@ def codex_install_transaction(binary, home, scratch, requested, ctx, rpc, stores
             return verify()
 
 
+CODEX_REVIEW = ('In a fresh Orca Codex terminal on the intended account, check for "Hooks need review". '
+                'Only the owner decides after reading every action. Keep hooks active. '
+                'Existing chats may retain warnings.')
+
+
 def install_codex_kit(explicit, ctx, source=None):
-    print('Before updating, finish or close Codex sessions on all accounts sharing this cache. '
-          'After the update, open one new session. At "Hooks need review", read the list and '
-          'choose "Trust all and continue" if you trust every hook.', flush=True)
+    print("Before installing or updating, close all Codex sessions across accounts, including bots. "
+          + CODEX_REVIEW, flush=True)
     usage = runpy.run_path(str(USAGE_PY))
     home, why = usage["orca_codex_home"](explicit)
     if home is None:
@@ -948,7 +952,7 @@ def install_codex_kit(explicit, ctx, source=None):
     requested = codex_install_source(ctx, source) if source is not None else None
     binary = usage["codex_paths"](runtime_override=False)["binary"] or account_codex(home)
     refresh_codex_kit(binary, home, requested, ctx, usage)
-    print("Codex kit installed and enabled. Open one new Orca Codex session to review the hooks.")
+    print("Codex kit installed and enabled. Review hooks before returning to the same Home.")
     return 0
 
 
