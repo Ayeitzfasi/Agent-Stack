@@ -31,6 +31,7 @@ expect("multiple candidates", "clarify", schedule, current=[goal, staged])
 expect("edit approved target", "edit-disabled", schedule, current=[dict(goal, rule="r2")])
 expect("pause", "disable", schedule, want=staged, current=[goal])
 expect("name collision", "clarify", schedule, current=[dict(goal, job="j2")])
+expect("no substitute clock preset", "unsupported", schedule, triggers=["hourly"])
 expect("unknown event", "unsupported", schedule, want=dict(goal, trigger="github.ci_finished"))
 event = dict(schedule, triggers=["github.ci_finished"], want=dict(goal, trigger="github.ci_finished"))
 expect("scoped event", "create-disabled", event)
@@ -92,8 +93,25 @@ for invalid in ("{", "[]", duplicate, "x"*17000):
         raise SystemExit("malformed input accepted")
     passed += 1
 skill = Path("SKILL.md").read_text()
-for phrase in ("2026-12-17-plan.py", "with /project-bot ", "/coordinate", "automations trigger-options",
-               "automations show <id> --json", "results to:", "bot connectors --offer",
+first_step = skill.split("## Schedule\n", 1)[1].strip().splitlines()[0]
+if not first_step.startswith("- For every schedule request, including clock schedules, first run "
+                             "`orca automations trigger-options --bot <self> --json`"):
+    raise SystemExit("check this bot's trigger options first for clocks and events")
+passed += 1
+for obsolete in ("add connector", "ask for approval of that change and wait"):
+    if obsolete in skill.lower():
+        raise SystemExit("obsolete setup guidance: " + obsolete)
+    passed += 1
+for phrase in ("2026-12-17-plan.py", "with /project-bot ", "/coordinate",
+               "Reuse clear owner approval for this exact scope", "missing decision, ambiguity or scope change",
+               "In `check` mode stop here", "Follow stricter local rules", "Read it back independently",
+               "actual name of the verified `self: true` bot", "Check time presets against create and edit help",
+               "Never substitute another trigger or destination", "automations show <id> --json", "results to:",
+               "If the CLI is signed out", "Never sign in or ask for tokens",
+               "orca bot connectors --offer <service>", "--workspace <name>",
+               "references/google-setup.md", "orca bot google-setup show",
+               "If the offer fails or no card is available, stop and report what failed",
+               "Re-read connectors and check access",
                "project setups", "Settings → Notifications", "repo set --repo",
                "--runs-in chat --results-to chat --disabled", "automations edit <id> --enabled",
                "Never retry blindly", "Never offer a card", "self: true"):
