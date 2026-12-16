@@ -4,7 +4,7 @@
 
 **Disposition:** DONE, not merged yet. Both authorised trials completed.
 
-**PR:** Pending
+**PR:** #2 — "Session 226: Try the setup skills on disposable projects"
 
 **Effort:** Not measured. No session usage figures were available.
 

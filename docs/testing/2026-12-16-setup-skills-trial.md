@@ -90,4 +90,4 @@ orca terminal read --terminal <handle> --screen --json
 
 ## Cleanup
 
-Closed #5 and #10 without merging. Deleted only `trial/adopt-result`, `trial/adopt-base` and `trial/new-project`. Remote checks showed no trial branches and unchanged main tips. The single temporary folder held both clones, setup-trial, dependencies, logs and downloaded evidence. Remove it after attaching the screenshots to the kit pull request.
+Closed #5 and #10 without merging. Deleted only `trial/adopt-result`, `trial/adopt-base` and `trial/new-project`. Remote checks showed no trial branches and unchanged main tips. After attaching the CI screenshots to the kit pull request, removed the single temporary folder with both clones, setup-trial, dependencies, logs and downloaded evidence.
