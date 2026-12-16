@@ -18,4 +18,5 @@ _None._
 
 ## Fixed (carried for the trail)
 
-_None._
+- **BUG-40** (session 226, new-bug-1, PR #2, 1ca37e3). The adoption plan omitted the README append. Fixed in session 227 (KIT-657, PR #4, be97aed, 16 Dec 2026). The plan now counts and explains the append before approval.
+- **BUG-41** (session 226, new-bug-2, PR #2, 1ca37e3). Compact Ledger JSON failed the starter formatting check. Fixed in session 227 (KIT-657, PR #4, be97aed, 16 Dec 2026). The revised example passed both local formatting checks.

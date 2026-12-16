@@ -1,6 +1,6 @@
 # Agent-Stack open work
 
-**Last reconciled** · The source was reconciled through session 222. Session 223 came with the import. Its three decisions are recorded below as OQ-831, OQ-832 and OQ-833.
+**Last reconciled** 16 December 2026 (reconciled session 229, merge 80bc6b8). Session 223 came with the import. Its decisions remain under OQ-831, OQ-832 and OQ-833.
 
 Archive ID floors, KIT-656, OQ-830, V-55, BUG-39
 
@@ -10,11 +10,18 @@ KIT numbers identify work. P numbers are archived plan lines, G and C identify g
 
 ### Before the first release
 
-1. **Move to the clean repository** — Approve access, recheck counters, settings and timeouts, repair tests and run CI on fresh history. Try both installs, new-project and adopt-repo on a disposable project (KIT-209). (P1060, G109, KIT-47, KIT-151, KIT-57, KIT-72, KIT-613, KIT-614)
-2. **Set up the second Mac** — Use setup-mac. The owner signs in, pairs the phone and approves settings. Time the repeat, check Tailscale Personal and Orca both ways, restore binding and fix unexpected stops. (P1963, P1974, owner step 31, KIT-504, KIT-505, KIT-559, KIT-136)
-3. **Check the installed kit during that move** — Check rules, skills, Ledger paths, updates, bot preservation, account trust and hook timing. Verify a single notification, reply and resume. Offer stale-rule repairs for approval. (KIT-635, KIT-652, KIT-656, KIT-71, G55, G87)
-4. **Remove the test repositories** — Confirm names and saved evidence with the owner before deletion. Keep the archive. Get separate consent for any obsolete scratch folder (P673). (owner instruction, no old ID)
-5. **Make the first release** — Only the owner creates prod and releases. Verify both tools select the branch over a same-name tag, ignore main-only work and flag stale installs. Record versions and update settings. (KIT-594, KIT-593, KIT-615, G36, G37, owner step 29)
+1. **Try repository creation and the first pushes** — The repository move is complete and CI passed on fresh history. Session 226 [tried both setup skills](docs/testing/2026-12-16-setup-skills-trial.md) in existing repositories. Session 227 fixed the setup issues. Creating a repository with `new-project` and the owner’s first pushes of `main` and `prod` are still untried. (P1060, G109, KIT-47, KIT-151, KIT-57, KIT-72, KIT-613, KIT-614)
+2. **Set up the second Mac** — Follow the [checklist](docs/guide/2026-12-16-second-mac-checklist.md) with `setup-mac`. Both GitHub installs worked in empty folders on the first Mac ([session 228](docs/testing/2026-12-16-clean-install-rehearsal.md)). A clean Mac is still untried. The owner signs in, pairs the phone and approves settings. Time the setup, check Tailscale Personal and Orca both ways, restore the coordinator binding and fix unexpected stops. (P1963, P1974, owner step 31, KIT-504, KIT-505, KIT-559, KIT-136)
+3. **Check the installed kit during that move** — Verify rules, skills, Ledger paths, account trust and hook timing. Try the update preview with Orca open and check that bot edits survive. Verify one notification, a reply and resumed work through a practice merge. Offer stale-rule repairs for approval. (KIT-635, KIT-652, KIT-656, KIT-71, G55, G87)
+4. **Remove the two test repositories when no longer needed** — The owner agreed to deletion once nothing depends on them. Verify the targets and retain the evidence first. Keep the archive. Any obsolete scratch folder needs separate consent (P673).
+5. **KIT-665 · Explain Codex refresh in the [update guide](docs/2026-12-13-kit-upgrade-procedure.md)** — The coordinator saw Codex automatically refresh the kit from `main` at session start (session 228). While Codex follows `main`, each kit merge brings back “Hooks need review” and stops new Codex workers until the owner answers. Explain how following `prod` after the first release ends the per-merge stops. Review hooks again when a release changes the kit.
+6. **Make the first release** — Only the owner creates `prod` and releases. Verify both tools select the branch over a same-name tag, ignore changes found only on `main` and flag stale installs. Record versions and update settings. (KIT-594, KIT-593, KIT-615, G36, G37, owner step 29)
+
+**Checks and owner decisions on 16 Dec 2026**
+
+- The slow Codex policy test ran on this Mac at `1ad3477`. All 553 checks passed, none wrong.
+- The owner locked `prod` on GitHub. The rules block deletion and force pushes, require a pull request and allow no bypass. The owner chose no ruleset for `main`.
+- Skill evaluations were **not run on this copy**. The owner decided to skip them before the first release.
 
 ### The eight left-out tasks
 
@@ -36,6 +43,15 @@ Start after release, no earlier than the week of 21 December 2026. Follow this o
 - Prove workspace setup, secrets and seeds in new workspaces, the duplicate checker and its baseline cleanup. Confirm the known duplicate and sample 20 results privately (KIT-15, KIT-202, KIT-191, G5, G6, G8, G96, owner step 9).
 - Test the starter's four failures for dependency risk, licence, types and lint. Verify coverage per acceptance criterion, a grouped Dependabot change and isolated local browser evidence (KIT-165, KIT-178, KIT-234, G10–G12, G101). Check active hours and tokens against a worker session, excluding idle time (P329).
 - Prove release evidence, monitoring, incident and bug handling, human release and a rollback rehearsal on a test project (KIT-188, G24–G29, C10, owner steps 11–12, 14–15, 17–18). If opted in, verify three documentation pages against three merges, business rules, reasons and requesters (KIT-276, G100).
+
+### After the first release — maintenance
+
+- **KIT-659 · Remove both retired guards** (session 224, PR #1). Replace the permission check in `post-review.sh` before removing `2026-12-06-guard-hard-rules.sh` and `2026-12-15-codex-guard-adapter.sh` from `hooks/`. Follow the PR #1 inventory for tests, CI jobs, reviewers, evaluations and docs. Preserve the independent push and registration checks.
+- **KIT-660 · Check remaining coordinator-only wording** (medium, session 225, new-1). KIT-658 covered the starter, skills and maps in session 229. At the next rules refresh, check the remaining Contract and migration references to merge-check in the Ledger skill against core rule 8 (PR #3).
+- **KIT-663 · Review three moderate audit findings in the starter’s development packages** (medium, session 226, new-3). Check these at the next starter refresh. Session 227 corrected the setup output and run instructions.
+- **KIT-664 · Correct the saved adoption plan** (session 227). In `evals/adopt-repo/own-claude-md-kept/scaffold.sh`, replace the old promise to leave the README alone and count the append.
+- **KIT-666 · Handle the update preview when Orca is closed** (session 228). `setup-mac update --check` stops at the bot preview when Orca is unavailable. Check what can be reported safely when Orca is closed.
+
 ### Later
 
 - **Context graph** (P1993, KIT-278, G118, owner step 23). Before client ingestion obtain an authorised security sign-off on the source integration and choose the feed. Use the two schemas for separate operations and customer stores in an isolated demonstration. Leave the existing database alone. Start with full-text search, measure storage, review inferences from ten approved sources, link change records and evaluate semantic search later. Route new-project inputs through Knowledge.
@@ -82,6 +98,83 @@ These follow-ups add no release gates.
 - Follow the owner's limit and lower it for memory pressure. All projects on the Mac share the free-memory floor, so one reading cannot justify a raise.
 - To undo, restore three workers through the existing procedure for an idle run's settings.
 
+**OQ-834 · Remove the retired guard now or label it first?** (16 Dec 2026, session 224, coordinator’s round)
+
+- Options were immediate removal or a label followed by removal after release.
+- Label it now. `post-review.sh` still runs the guard, and CI and about ten tests name it.
+- To undo, revert the label lines in the two scripts.
+
+**OQ-835 · How should G69 check the no-run reply?** (16 Dec 2026, session 225, new-oq-1)
+
+- Run merge-check for every assertion or capture one reply.
+- Check the exit code, original prefix and hands-on guidance together so they describe the same invocation.
+- To undo, restore the original pipeline and check the suffix separately.
+
+**OQ-836 · Which Ledger tier should the trials use?** (16 Dec 2026, session 226, new-oq-1)
+
+- Choose minimal or full.
+- Use full on both branches to cover the journal and supporting files.
+- To undo, repeat both trials with minimal.
+
+**OQ-837 · How much should the formatting retry change?** (16 Dec 2026, session 226, new-oq-2)
+
+- Format just Ledger JSON or the entire project.
+- Format only the two temporary JSON files. This preserved their values and left existing files alone.
+- To undo, restore the compact example in a temporary copy to reproduce the failure.
+
+**OQ-838 · How should the public report cite the trials?** (16 Dec 2026, session 226, new-oq-3)
+
+- Use numeric GitHub API links or account-based web links.
+- Use verified numeric links to keep account names out of the report.
+- To undo, follow each record’s `html_url` to recover the web link privately.
+
+**OQ-839 · Should bootstrap require Prettier?** (16 Dec 2026, session 227, new-oq-1)
+
+- Require a formatter or supply a formatted example.
+- Supply formatted JSON so repositories without Prettier can use it too.
+- To undo, restore the compact example when a generator handles formatting.
+
+**OQ-840 · Which push rules should the check flag?** (16 Dec 2026, session 227, new-oq-2)
+
+- Flag every mention or match explicit contradictions only.
+- Match complete bans and known guard wording against existing or planned permission. Preferences and conditions should not trigger a warning.
+- To undo, broaden the phrases and their tests together.
+
+**OQ-841 · What counts as installation evidence?** (16 Dec 2026, session 228, new-oq-1)
+
+- Give one overall verdict or separate observations by source.
+- Separate local measurements, coordinator reports and vendor instructions so the owner can see the gaps.
+- To undo, replace the gaps with dated findings from the second Mac.
+
+**OQ-842 · Should the preview reach the running Orca instance?** (16 Dec 2026, session 228, new-oq-2)
+
+- Query real bots or exclude Orca from the trial.
+- Exclude Orca to keep real bots outside the rehearsal. The preview stopped at that step.
+- To undo, repeat the preview with Orca open during setup.
+
+**OQ-843 · Which branch should Codex follow?** (16 Dec 2026, session 228, new-oq-3)
+
+- Follow `main` or the owner’s releases on `prod`.
+- Recommend `prod` after release to limit repeat hook reviews. The trial changed no settings.
+- To undo, keep `main` or review a switch back with the coordinator.
+
+**OQ-844 · Does the kit’s own CLAUDE.md need an exception?** (16 Dec 2026, session 229, new-oq-1)
+
+- Add a cross-project exception or keep the local rule.
+- Keep the local rule. This repository has a coordinator run and the handoff is mandatory.
+- To undo, add the distinction if the file becomes shared project guidance.
+
+**OQ-845 · Is changing the starter’s stop instruction enough?** (16 Dec 2026, session 229, new-oq-2)
+
+- Change only that line or also qualify the CI handoff.
+- Limit both to Orca workers because the CI paragraph independently told every reader to leave the pull request open.
+- To undo, remove the qualifier if the paragraph moves to a worker-only section.
+
 ## Resolved (carried for the resolution trail)
 
-_No entries since import._
+- **Hands-on merges (task label)** — RESOLVED (session 225, merged 16 Dec 2026). Decision 120 and core rule 8 cover work without a coordinator run. Merged as PR #3, merge commit ad54040.
+- **KIT-209 · Try both setup skills** — RESOLVED (session 226, merged 16 Dec 2026). Tested `adopt-repo` and `new-project` in disposable repositories. Creation and first pushes remain untested. Merged as PR #2, merge commit 1ca37e3.
+- **KIT-657 · Correct the setup problems** — RESOLVED (session 227, merged 16 Dec 2026). Fixed KIT-661 and KIT-662. Also clarified expected output and linked the full run command from both skills for KIT-663. Merged as PR #4, merge commit be97aed.
+- **KIT-661 · Adoption plan (session 226, new-1)** — RESOLVED (session 227, merged 16 Dec 2026). The plan now counts the README append and shows direct-push conflicts before approval. See BUG-40. Merged as PR #4, merge commit be97aed.
+- **KIT-662 · Starter checks (session 226, new-2)** — RESOLVED (session 227, merged 16 Dec 2026). Formatted the Ledger example and corrected the starter guide’s account of Vitest and Playwright. See BUG-41. Merged as PR #4, merge commit be97aed.
+- **KIT-658 · Align merge guidance** — RESOLVED (session 229, merged 16 Dec 2026). Scoped the starter, house conventions, reverts and maps to decision 120. See KIT-660 for the remaining Ledger wording. Merged as PR #6, merge commit 80bc6b8.
