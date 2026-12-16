@@ -134,14 +134,15 @@ else
     cstep = (c["steps"] || []).find { |s| s["run"].to_s.include?("scripts/check.sh") }
     ok.(!cstep.nil?, "checks job has a step that runs scripts/check.sh")
     File.write(File.join(out, "check-step.sh"), cstep["run"]) if cstep
-    # The duplicate-code check (KIT-191): npm run dupcheck after check.sh, with the whole history
-    # so origin/main is there to compare with. In the checks job only.
+    # A mandatory event-based scan, plus any custom project check.
     csteps = c["steps"] || []
+    scan = csteps.find { |s| s["run"].to_s.include?("jscpd@5.4.3") }
+    ok.(scan && !scan["if"] && !scan["continue-on-error"] && csteps.index(scan) > csteps.index(cstep), "required scan follows project checks")
     dupstep = csteps.find { |s| s["run"].to_s.include?("npm run dupcheck") }
     ok.(!dupstep.nil? && csteps.index(dupstep) > csteps.index(cstep).to_i, "checks job runs npm run dupcheck, after scripts/check.sh")
     cco = csteps.find { |s| s["uses"].to_s.start_with?("actions/checkout@") } || {}
     ok.((cco["with"] || {})["fetch-depth"] == 0, "the checks job checks out with fetch-depth: 0, so origin/main is there")
-    ok.(!(d["steps"] || []).any? { |s| s["run"].to_s.include?("dupcheck") }, "the deploy job does not run dupcheck")
+    ok.(!(d["steps"] || []).any? { |s| s["run"].to_s.match?(/dupcheck|jscpd/) }, "the deploy job does not run dupcheck")
     File.write(File.join(out, "dupcheck-step.sh"), dupstep["run"]) if dupstep
     dsteps = d["steps"] || []
     dstep = dsteps.find { |s| s["name"].to_s.start_with?("Deploy") }
@@ -194,7 +195,7 @@ if [ -f "$tmp/check-step.sh" ]; then
 else
   fail "no check step was extracted"
 fi
-# The dupcheck step, run with a stand-in npm: it skips with a notice when package.json has no
+# The dupcheck step, run with a stand-in npm: the mandatory scan is tested separately. Without a custom
 # dupcheck script, and passes or fails with npm run dupcheck (KIT-191).
 if [ -f "$tmp/dupcheck-step.sh" ]; then
   mkdir -p "$tmp/npm-stub" "$tmp/dup-none" "$tmp/dup-has"
@@ -208,8 +209,8 @@ if [ -f "$tmp/dupcheck-step.sh" ]; then
   printf '{"scripts":{"test":"true"}}\n' > "$tmp/dup-none/package.json"
   cp "$tpl/package.json" "$tmp/dup-has/package.json"
   out="$(PATH="$tmp/npm-stub:$PATH" run_step "$tmp/dup-none" "$tmp/dupcheck-step.sh")"; rc=$?
-  if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q "duplicate-code check is skipped"; then
-    pass "dupcheck step skips with a notice when there is no dupcheck script"
+  if [ "$rc" -eq 0 ] && [ -z "$out" ]; then
+    pass "no custom script needed after the mandatory scan"
   else fail "dupcheck step with no dupcheck script -> exit $rc: $out"; fi
   out="$(PATH="$tmp/npm-stub:$PATH" DUP_RC=0 run_step "$tmp/dup-has" "$tmp/dupcheck-step.sh")"; rc=$?
   if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q "ran dupcheck"; then

@@ -70,6 +70,37 @@ jobs:
           fi
           python3 -I skills/coordinate/2026-12-12-share-scan.py scan --base "$base" --head HEAD
 
+      - name: Scan for copied code with jscpd 5.4.3
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          SCAN_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            pull_request) base=$PR_BASE ;;
+            push) base=$PUSH_BEFORE ;;
+            *) exit 2 ;;
+          esac
+          [[ "$base" =~ ^[0-9a-f]{40}$ && "$SCAN_HEAD" =~ ^[0-9a-f]{40}$ && "$base" != "$SCAN_HEAD" ]] || exit 2
+          [[ $(git rev-parse --is-shallow-repository) == false ]] || exit 2
+          [[ $(git rev-parse HEAD) == "$SCAN_HEAD" ]] || git merge-base --is-ancestor "$SCAN_HEAD" HEAD
+          if [[ "$EVENT" == push && "$base" =~ ^0{40}$ ]]; then
+            # Branch creation has no predecessor. Check the whole tree.
+            limit=(--threshold 0)
+          else
+            git cat-file -e "$base^{commit}"
+            git merge-base --is-ancestor "$base" HEAD
+            limit=(--baseline-from-ref "$base" --fail-on-new-clones 0)
+          fi
+          echo "Scanning head $SCAN_HEAD in $(git rev-parse HEAD) against $base"
+          npx --yes --ignore-scripts jscpd@5.4.3 "${limit[@]}" --fail-on-empty --no-tips --reporters silent .
+          echo "Copied-code check passed. No new clones."
+
+      - name: Exercise hook-independent safeguards
+        run: bash skills/setup-mac/test-codex-hook-safeguards.sh
+
       - name: Check the syntax of the hook scripts
         if: ${{ !cancelled() }}
         run: |
