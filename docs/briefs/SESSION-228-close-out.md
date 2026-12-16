@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-16 · **Brief:** [BRIEF-session-228-second-mac-checklist.md](./BRIEF-session-228-second-mac-checklist.md) · **Branch:** `session-228-kit504-second-mac-checklist`
 **Disposition:** **DONE**, not merged yet. KIT-504 rehearsal and checklist complete. The second Mac still needs a live run.
-**PR:** Pending
+**PR:** #5 — "Session 228: Rehearse the GitHub install and guide the second Mac setup"
 **Effort:** Not measured. Session totals unavailable.
 
 ## What changed
