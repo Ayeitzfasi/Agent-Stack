@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-17 · **Brief:** [BRIEF-session-233-home-chat-loop.md](./BRIEF-session-233-home-chat-loop.md) · **Branch:** `session-233-kit671-home-chat-loop`
 **Disposition:** DONE, not merged yet. Verified with isolated fixtures.
-**PR:** Pending
+**PR:** #14 — "Session 233: Run the project loop from Home chat"
 **Effort:** Not measured. No session totals available.
 
 ## What changed
