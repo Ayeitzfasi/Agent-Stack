@@ -2,7 +2,7 @@
 
 **Date:** 16 Dec 2026 · **Brief:** [BRIEF-session-224-settle-223-and-update-lessons.md](./BRIEF-session-224-settle-223-and-update-lessons.md) · **Branch:** `session-224-cutover-settle-223-and-update-lessons`
 **Disposition:** **DONE**, not merged yet. Local checks complete.
-**PR:** Pending
+**PR:** #1 — "Session 224: Settle the imported decisions, document kit updates and label retired guards"
 **Effort:** Not measured. Session totals were unavailable.
 
 ## What changed
