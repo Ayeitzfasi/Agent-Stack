@@ -15,10 +15,7 @@ def snapshot(destination):
     """Export committed resources only. Reject links, special files and path escapes."""
     destination.mkdir(mode=0o700)
     data = subprocess.check_output(
-        ["git", "archive", "--format=tar", "HEAD", "--", ".claude-plugin", "skills",
-         "agents", "bots", "templates", "schema", "hooks", "docs", "plugins",
-         "README.md", "CLAUDE.md", "AGENTS.md", "KIT-CONTRACT.md", "KIT_OPEN_ITEMS.md",
-         "KIT_VARIANCE_LOG.md"],
+        ["git", "archive", "--format=tar", "HEAD"],
         cwd=REPO, stderr=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin", "GIT_NO_LAZY_FETCH": "1"})
     with tarfile.open(fileobj=io.BytesIO(data)) as archive:
         for entry in archive:
@@ -44,9 +41,8 @@ def build_candidate(destination, *, separate=True):
         raise ValueError("review changed plugin metadata")
     manifest.update(skills="./skills/", hooks={"hooks": {}})
     path = destination / MANIFEST
-    path.parent.mkdir()
-    with path.open("x", encoding="utf-8") as output:
-        json.dump(manifest, output, indent=2)
+    if json.loads(path.read_bytes()) != manifest or path.read_bytes() != (REPO / MANIFEST).read_bytes():
+        raise ValueError("commit the reviewed Codex manifest before testing")
     if separate:
         # Only the fresh snapshot. Keep helper scripts that skills address by path.
         (destination / DEFAULT).unlink()

@@ -134,7 +134,7 @@ Replace the project and kit placeholders separately. For a new project say it’
 
 For a hands-on setup, use the same kit instructions in a terminal without requesting a bot or learning. Keep the kit folder separate from your project.
 
-The kit gives assistants full file and command access, including after a restart. Read the [access rules](docs/guide/2026-12-12-kit-guide.md#every-kit-command) and [automatic actions](hooks/hooks.json) before trusting a folder or hooks. You handle sign-ins, Mac prompts and Orca clicks. If the Codex kit is missing, run the [account installer](skills/setup-mac/SKILL.md#install-or-update-the-kit-for-orca-codex) once in the selected account’s shell with all Codex sessions closed, including the bot. Check hooks in a fresh Orca Codex terminal, then return to the same Home. Skip an enabled installation from the verified source. [Second Mac checklist](docs/guide/2026-12-16-second-mac-checklist.md)
+The kit gives assistants full file and command access, including after a restart. Read the [access rules](docs/guide/2026-12-12-kit-guide.md#every-kit-command) and [automatic actions](hooks/hooks.json) before trusting a folder or hooks. You handle sign-ins, Mac prompts and Orca clicks. If the Codex kit is missing, run the [account installer](skills/setup-mac/SKILL.md#install-or-update-the-kit-for-orca-codex) once in the selected account’s shell with all Codex sessions closed, including the bot. Check hooks in a fresh Orca Codex terminal, then return to the same Home. For an existing kit, preview `setup-mac update --check` even if the version matches. [Second Mac checklist](docs/guide/2026-12-16-second-mac-checklist.md)
 
 ### Separate install commands
 
@@ -158,7 +158,7 @@ codex plugin marketplace add '<owner>/<repo>'
 codex plugin add zeroe-agentic@zeroe
 ```
 
-Check a fresh Codex terminal on the intended account. At **Hooks need review** you decide. Keep hooks active. Older chats may still warn. Follow [Codex hook review](skills/setup-mac/SKILL.md#codex-hook-review). Type `$zeroe-agentic:zeroe-start` or choose `zeroe-start` in `/skills`.
+Standalone commands omit the installer’s backup and verification. Check a fresh Codex terminal on the intended account. The [Codex manifest](.codex-plugin/plugin.json) provides the shared skills without Zeroe hooks on the [tested runtime](docs/testing/2026-12-17-codex-package.md). Claude keeps all four actions. At **Hooks need review** you decide. Keep hooks active. Older chats may still warn. Follow [Codex hook review](skills/setup-mac/SKILL.md#codex-hook-review). Type `$zeroe-agentic:zeroe-start` or choose `zeroe-start` in `/skills`.
 
 ### Try a first task in either tool
 

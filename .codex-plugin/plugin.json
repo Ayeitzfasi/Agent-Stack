@@ -1,0 +1,11 @@
+{
+  "name": "zeroe-agentic",
+  "description": "Agent-Stack's zeroe-agentic plugin runs a development loop in Orca with Codex or Claude Code. Start with /zeroe-start. Keep project records with /zeroe-ledger. Confluence sync is optional. /coordinate picks up finished work, checks CI, runs merge-check, merges the green head into main, reconciles and cleans up. Security, QA, reuse and design reviewers are available on request. Only the owner releases to prod.",
+  "author": {
+    "name": "Zeroe"
+  },
+  "skills": "./skills/",
+  "hooks": {
+    "hooks": {}
+  }
+}

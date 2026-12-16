@@ -740,6 +740,94 @@ CODEX_STORE_PATHS = (Path(".tmp/marketplaces") / CODEX_MARKET,
 CODEX_FALLBACK_KEY = "project_doc_fallback_filenames"
 
 
+def git(*args, cwd=None):
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_OPTIONAL_LOCKS="0", GIT_NO_REPLACE_OBJECTS="1",
+               GIT_NO_LAZY_FETCH="1")
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"):
+        env.pop(key, None)
+    rc, out = run(["git", *args], env=env, cwd=cwd, stderr=subprocess.DEVNULL)
+    if rc != 0:
+        raise Refused("Could not read the kit's Git history. Check Git and repository access.")
+    return out.strip()
+
+
+def revision(root):
+    if (root / ".git").is_symlink():
+        raise Refused("Unexpected Git metadata link.")
+    if (root / ".git").is_dir():
+        return git("rev-parse", "--verify", "HEAD", cwd=root)
+    return ""
+
+
+def digest(root, *, package=False, commit=None):
+    """Compare local copies including uncommitted files. Ignore tool housekeeping."""
+    h = hashlib.sha256()
+    tracked = {}
+    if commit:
+        for line in git("ls-tree", "-rz", commit, cwd=root).split("\0")[:-1]:
+            info, name = line.split("\t", 1)
+            mode, kind, oid = info.split()
+            tracked[name] = (mode, oid)
+    for folder, dirs, files in os.walk(root, onerror=raise_error):
+        if package:
+            for name in dirs + files:
+                path = Path(folder) / name
+                if path.is_symlink() or not (path.is_dir() or path.is_file()):
+                    raise Refused("The kit contains a link or special file.")
+            if Path(folder) != root:
+                h.update(os.fsencode(Path(folder).relative_to(root)) + b"/\0")
+        dirs[:] = sorted(d for d in dirs if d not in (".git", "__pycache__") or
+                         (package and d == ".git" and Path(folder) != root))
+        links = [d for d in dirs if (Path(folder) / d).is_symlink()]
+        for name in sorted(files + links):
+            if name in (".git", ".DS_Store", ".orphaned_at", ".in_use") or name.endswith(".pyc"):
+                continue
+            path = Path(folder) / name
+            h.update(os.fsencode(path.relative_to(root)) + b"\0")
+            if path.is_symlink():
+                h.update(b"link" + os.fsencode(os.readlink(path)))
+            else:
+                h.update(bytes([path.stat().st_mode & 0o111]))
+                data = path.read_bytes()
+                h.update(hashlib.sha256(data).digest())
+                if commit:
+                    mode = "100755" if path.stat().st_mode & 0o111 else "100644"
+                    oid = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+                    if tracked.pop(path.relative_to(root).as_posix(), None) != (mode, oid):
+                        raise Refused("Kit content differs from its Git commit.")
+    if tracked:
+        raise Refused("The Git kit is incomplete.")
+    return h.hexdigest()
+
+
+def raise_error(error):
+    raise error
+
+
+def codex_source(config, *, enabled=True):
+    # Reading the CLI-written tables directly keeps even Codex's temp files out of --check.
+    text = config.read_text(encoding="utf-8")
+    try:
+        import tomllib
+    except ImportError:  # Apple's Python 3.9. Only the scalar forms written by Codex.
+        tables = {}
+        table = {}
+        for line in text.splitlines():
+            line = line.strip()
+            if line.startswith("["):
+                table = tables.setdefault(line, {})
+            elif "=" in line:
+                key, value = line.split("=", 1)
+                if key.strip() in ("source", "ref", "source_type", "enabled"):
+                    table[key.strip()] = value.strip()
+        if enabled and tables.get('[plugins."%s"]' % CODEX_PLUGIN, {}).get("enabled") != "true":
+            return
+        return {k: json.loads(v) for k, v in tables.get("[marketplaces.zeroe]", {}).items()}
+    data = tomllib.loads(text)
+    if not enabled or data.get("plugins", {}).get(CODEX_PLUGIN, {}).get("enabled") is True:
+        return data.get("marketplaces", {}).get("zeroe", {})
+
+
 def codex_install_source(ctx, explicit=None):
     """Use the named GitHub marketplace or reuse the existing Claude entry."""
     try:
@@ -800,7 +888,7 @@ def codex_plugin_command(binary, home, cwd, *args):
         result = json.loads(out)
     except ValueError:
         raise Refused("Codex plugin %s did not return JSON." % step)
-    if not isinstance(result, dict):
+    if not isinstance(result, dict) or result.get("errors", []) != [] or result.get("warnings", []) != []:
         raise Refused("Codex plugin %s returned an unexpected result." % step)
     return result
 
@@ -852,6 +940,92 @@ def codex_store_paths(home):
     return plugins, home / catalog, plugins / cache
 
 
+def codex_identity(config, *, enabled=True):
+    source = codex_source(config, enabled=enabled) if config.exists() else None
+    if not source:
+        return None
+    value = source["source"]
+    if source["source_type"] == "local" and Path(value).is_absolute():
+        return value, ""
+    match = re.fullmatch(r"(?:https://github\.com/|git@github\.com:)([\w.][\w.-]*/[\w.][\w.-]*?)(?:\.git)?", value, re.ASCII)
+    branch = source.get("ref") or "main"
+    if (source["source_type"] != "git" or not match or branch not in ("main", "prod")
+            or any(p in (".", "..") for p in match[1].split("/"))):
+        raise Refused("Expected a GitHub or local Zeroe marketplace.")
+    return match[1], branch
+
+
+def codex_package(root, *, git_source):
+    """Require the reviewed loader inputs as well as the whole source tree."""
+    if root.is_symlink() or not root.is_dir() or (root / "plugin.json").exists():
+        raise Refused("Unexpected Codex package layout.")
+    commit = revision(root) if git_source else None
+    if git_source and not re.fullmatch("[a-f0-9]{40}", commit):
+        raise Refused("Cannot verify the Codex kit revision.")
+    content = digest(root, package=True, commit=commit)
+    for name in (".codex-plugin/plugin.json", ".claude-plugin/plugin.json",
+                 ".claude-plugin/marketplace.json", "hooks/hooks.json"):
+        if (root / name).read_bytes() != (KIT / name).read_bytes():
+            raise Refused("Unexpected kit manifest or hook definition. Check the reviewed checkout.")
+    metadata = json.loads((root / ".claude-plugin/plugin.json").read_bytes())
+    if (set(metadata) != {"name", "author", "description"} or metadata["name"] != "zeroe-agentic"
+            or json.loads((root / ".codex-plugin/plugin.json").read_bytes()) !=
+            dict(metadata, skills="./skills/", hooks={"hooks": {}})):
+        raise Refused("Expected the skills-only Codex manifest.")
+    if not skill_files(KIT) or skill_files(root).keys() != skill_files(KIT).keys():
+        raise Refused("Unexpected Codex skill set.")
+    return commit, content
+
+
+def skill_files(root):
+    return {"zeroe-agentic:" + p.parent.name: p for p in (root / "skills").glob("*/SKILL.md") if p.is_file()}
+
+
+def codex_cache(cache, *, git_source):
+    if set(cache.iterdir()) != {cache / "local"}:
+        raise Refused("Unexpected Codex cache versions.")
+    return codex_package(cache / "local", git_source=git_source)
+
+
+def codex_inventory(rpc, cwd, cache=None):
+    """Compare the ordered unrelated definitions. Removing kit entries can renumber them."""
+    def read(method):
+        result, = rpc({"method": method + "/list", "params": {"cwds": [str(cwd)]}})
+        row, = result["data"]
+        if (result.get("errors", []) != [] or result.get("warnings", []) != []
+                or row["cwd"] != str(cwd) or row["errors"] != [] or row.get("warnings", []) != []
+                or not isinstance(row[method], list)):
+            raise Refused("Codex reported inventory problems. Check the account before retrying.")
+        return row
+
+    hooks = read("hooks")
+    if hooks["warnings"] != []:
+        raise Refused("Unexpected hook inventory.")
+    other = []
+    for hook in hooks["hooks"]:
+        if hook.get("pluginId") == CODEX_PLUGIN:
+            if cache is not None:
+                raise Refused("Codex still discovers Zeroe hooks.")
+            continue
+        if (not hook["source"] or not hook["eventName"] or type(hook["enabled"]) is not bool
+                or (hook["source"] == "plugin" and not hook.get("pluginId"))):
+            raise Refused("Incomplete hook inventory.")
+        other.append({k: v for k, v in hook.items() if k != "displayOrder"})
+    if cache is not None:
+        expected = skill_files(cache / "local")
+        for skill in read("skills")["skills"]:
+            if skill.get("pluginId") != CODEX_PLUGIN and skill["name"].startswith("zeroe-agentic:"):
+                raise Refused("Conflicting Codex skill identity.")
+            if skill.get("pluginId") == CODEX_PLUGIN:
+                path = Path(skill["path"])
+                if (skill["enabled"] is not True or not path.is_absolute()
+                        or expected.pop(skill["name"], None) != path.resolve(strict=True)):
+                    raise Refused("Unexpected, duplicate or disabled Codex skill.")
+        if expected:
+            raise Refused("Codex did not load all kit skills.")
+    return other
+
+
 def codex_refresh_marketplace(plugin, home, requested, ctx):
     marketplaces = plugin("marketplace", "list").get("marketplaces")
     if not isinstance(marketplaces, list):
@@ -865,14 +1039,20 @@ def codex_refresh_marketplace(plugin, home, requested, ctx):
                 or type(added.get("alreadyAdded")) is not bool):
             raise Refused("The configured source did not resolve to the kit's zeroe marketplace.")
         if not added["alreadyAdded"]:
-            return
+            return (repo, branch)
     else:
         entry, = entries
         source = entry.get("marketplaceSource", {})
+        config = home / "config.toml"
+        identity = codex_identity(config, enabled=False)
+        if not identity or source.get("source") != codex_source(config, enabled=False)["source"]:
+            raise Refused("Codex marketplace source disagrees with its configuration.")
         if source.get("sourceType") == "local":
+            if identity[1] or entry.get("root") != identity[0]:
+                raise Refused("Unexpected local marketplace root.")
             print("The zeroe marketplace already uses a local folder. Refreshing the plugin from it and keeping that source.")
-            return  # Only Git marketplaces support upgrade. Plugin add recopies a local folder.
-        if source.get("sourceType") != "git" or entry.get("root") != str(home / CODEX_STORE_PATHS[0]):
+            return identity  # Only Git marketplaces support upgrade. Plugin add recopies a local folder.
+        if not identity[1] or source.get("sourceType") != "git" or entry.get("root") != str(home / CODEX_STORE_PATHS[0]):
             raise Refused("Codex reported an unexpected source or folder for the zeroe marketplace.")
         if requested and source.get("source") != "https://github.com/%s.git" % requested[0]:
             print("The zeroe marketplace already uses a different Git source. Refreshing from that source.")
@@ -882,6 +1062,7 @@ def codex_refresh_marketplace(plugin, home, requested, ctx):
     refreshed = plugin("marketplace", "upgrade", CODEX_MARKET)
     if refreshed.get("errors") != [] or refreshed.get("selectedMarketplaces") != [CODEX_MARKET]:
         raise Refused("Codex did not refresh the zeroe marketplace.")
+    return identity if entries else (repo, branch)
 
 
 @contextmanager
@@ -919,28 +1100,58 @@ def codex_install_transaction(binary, home, scratch, requested, ctx, rpc, stores
     def plugin(*args):
         return codex_plugin_command(binary, home, scratch, *args)
 
-    with kit_backup(stores, [home / "config.toml"], scratch):
+    config = home / "config.toml"
+    (catalog, _), (cache, staging) = stores
+    with kit_backup(stores, [config], scratch):
+        before = codex_inventory(rpc, scratch)
+        require_idle_codex()
         if move:
             # Keep the marketplace registered and the plugin active throughout a branch switch.
             result, = rpc({"method": "config/value/write", "params": {
                 "keyPath": "marketplaces.zeroe.ref", "value": requested[1], "mergeStrategy": "replace"}})
             if result["status"] != "ok":
                 raise Refused("Codex could not change the zeroe marketplace branch.")
-        codex_refresh_marketplace(plugin, home, requested, ctx)
+        identity = codex_refresh_marketplace(plugin, home, requested, ctx)
+        repo, branch = identity
+        source = catalog if branch else Path(repo)
+        if (codex_identity(config, enabled=False) != identity or source.resolve() != source
+                or cache in source.parents or source in (cache, *cache.parents)):
+            raise Refused("The marketplace needs a separate, safe source folder.")
+        expected = codex_package(source, git_source=bool(branch))
+        if branch:
+            remote = git("ls-remote", "--heads", "https://github.com/%s.git" % repo, "refs/heads/" + branch)
+            if remote.split() != [expected[0], "refs/heads/" + branch]:
+                raise Refused("Codex did not fetch the configured branch head.")
+        require_idle_codex()
+        if cache.exists():
+            cache.rename(staging / "old-cache")
         plugin("add", CODEX_PLUGIN)
-        installed = plugin("list", "--marketplace", CODEX_MARKET).get("installed")
-        if not isinstance(installed, list) or not any(
-                item.get("pluginId") == CODEX_PLUGIN and item.get("enabled") is True for item in installed):
-            raise Refused("Codex did not list the kit as installed and enabled.")
+        installed, = plugin("list", "--marketplace", CODEX_MARKET)["installed"]
+        if (installed["pluginId"] != CODEX_PLUGIN or installed["enabled"] is not True
+                or installed["installed"] is not True or installed["version"] != "local"
+                or installed["source"] != {"source": "local", "path": str(source)}
+                or installed["marketplaceSource"] != {"sourceType": "git" if branch else "local",
+                                                     "source": codex_source(config)["source"]}):
+            raise Refused("Codex did not list the expected kit as installed and enabled.")
         codex_keep_project_rules(rpc)
+        if (codex_store_paths(home)[1:] != (catalog, cache)
+                or codex_cache(cache, git_source=bool(branch)) != expected):
+            raise Refused("Installed Codex content differs from its source.")
+        if before != codex_inventory(rpc, scratch, cache):
+            raise Refused("Other Codex hooks changed. Check the account and policy.")
+        if (codex_identity(config) != identity
+                or codex_package(source, git_source=bool(branch)) != expected):
+            raise Refused("The installed Codex package or source changed during verification.")
+        require_idle_codex()
         if verify:
             return verify()
 
 
 CODEX_REVIEW = ('In a fresh Orca Codex terminal on the intended account, check for "Hooks need review". '
                 'Only the owner decides after reading every action. Keep hooks active. '
-                'Existing chats may retain warnings. Verify a completed turn with a successful Zeroe Stop '
-                'in the affected Home. If Stop fails after review, pause and investigate before approving again.')
+                'Existing chats may retain warnings. Verify a completed turn in the affected Home. '
+                'Expect no Zeroe hooks on the skills-only kit and successful expected host hooks. '
+                'Legacy kits need a successful Zeroe Stop. Pause on errors or missing evidence.')
 
 
 def codex_busy():
@@ -990,7 +1201,7 @@ def refresh_codex_kit(binary, home, requested, ctx, usage, *, move=False, verify
             require_idle_codex()
             return codex_install_transaction(binary, home, tmp, requested, ctx, rpc,
                                              ((catalog, tmp), (cache, cache_tmp)), move=move, verify=verify)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError) as exc:
         raise Refused("Codex kit installation could not finish (%s)." % type(exc).__name__)
 
 

@@ -73,7 +73,7 @@ At the end of any run (every option, `short` included), write the marker that tu
 mkdir -p -m 700 "${ZEROE_AGENTIC_DIR:-$HOME/.zeroe-agentic}" && touch "${ZEROE_AGENTIC_DIR:-$HOME/.zeroe-agentic}/zeroe-start-done"
 ```
 
-The kit's session-start hook (`hooks/2026-12-06-core-rules.sh`) only reads it. Deleting the file brings the suggestion back.
+Claude and legacy Codex read it through the session-start hook (`hooks/2026-12-06-core-rules.sh`). Skills-only Codex relies on the first-use instruction in the written rules. Deleting the file brings the suggestion back.
 
 ## Rules
 

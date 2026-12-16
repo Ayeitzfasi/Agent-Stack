@@ -1,12 +1,12 @@
 # Codex package discovery on 0.178.0
 
-**Research only · KIT-680 · 17 December 2026.** Keep the shipped package in place. Integration depends on the durable safeguards in PR #11 passing, including replacement coverage for core rules, session tracking and duplicate checks. Require a separate reviewed integration and owner approval before any machine change.
+**Offline proof · KIT-680 and KIT-681 · 17 December 2026.** The [Codex manifest](../../.codex-plugin/plugin.json) uses the shared skills and an explicit empty inline map. Owner approval and separate validation are required before any machine change. Run `bash skills/setup-mac/test-codex-hook-safeguards.sh` first. Written rules, verified run recovery and local and CI duplicate checks remain essential. Codex loses automatic rule injection, register-based interruption detection and usage attribution, and the Stop warning.
 
 ## Reproduce offline
 
 From a trusted checkout with Python 3.9+ and Git, run `bash tests/codex-package/test-package.sh`. It uses the pinned Orca Codex binary on macOS when present. Use `--require-runtime` to fail if unavailable or `--simulate` for only the portable fixture checks. A runtime failure never falls back to a simulation. Current CI script globs exclude this directory.
 
-The [builder](../../tests/codex-package/2026-12-17-build-package.py) exports selected regular files from committed HEAD into a new directory. It rejects existing destinations. To reuse it inside another offline test, pass a new child of a private temporary directory. Nothing is registered. The generated tree contains the existing marketplace, one skills tree and its relative resources. Both variants retain helper executables used by skills.
+The [builder](../../tests/codex-package/2026-12-17-build-package.py) exports the full committed HEAD tree of regular files into a new directory. It rejects existing destinations. To reuse it inside another offline test, pass a new child of a private temporary directory. Nothing is registered. The generated tree contains the existing marketplace, one skills tree and its relative resources. The shared variant uses the committed manifest unchanged. Only scratch controls remove the manifest or the default hook file. Both variants retain helper executables used by skills.
 
 ```python
 from pathlib import Path
@@ -26,7 +26,7 @@ The [inventory reader](../../tests/codex-package/2026-12-17-inventory.py) uses a
 
 | Tree inspected | Zeroe handlers on 0.178.0 |
 |---|---|
-| Existing Claude manifest and default hook file | 4, two SessionStart, one SessionEnd and one Stop |
+| Legacy control with Claude manifest and default hook file | 4, two SessionStart, one SessionEnd and one Stop |
 | Added compatibility manifest omitting `hooks`, or setting `hooks: []` | 4 each |
 | Portable root manifest with Agent Plugins 1.0.0 schema, no hooks, default file present | 0 |
 | Compatibility manifest with explicit empty inline map, default file present | 0 |
@@ -39,12 +39,13 @@ Every sample required the enabled `zeroe-agentic@zeroe` plugin, all 26 enabled s
 
 Fresh copy, same-version recopy, old-cache upgrade, overlay, unrelated edit and rollback use **simulated file transitions**. Real Codex reads the resulting trees. A stale overlay still listed zero but failed the content and residue checks. Replacing the whole synthetic store passed. The real local updater detected a README edit. Its verification rejected the injected declaration and the real setup backup restored the old cache and configuration. Git fetch, installer locking, automatic cache selection during an actual upgrade, concurrent accounts and live rollback were outside this test.
 
-## Smallest proposed integration after the gate
+## Setup and refresh
 
-1. For this verified version, prefer a single extra `.codex-plugin/plugin.json` in the shared tree. Use the existing identity and metadata, `"skills": "./skills/"` and **`"hooks": {"hooks": {}}`**. Keep both Claude files, the marketplace root, no pinned version, the default hook file and its scripts unchanged. This keeps Git revision checks and local digest comparison viable. Test Claude discovery separately before adoption. Recheck every supported Codex version. An older reader ignoring the manifest can still find the default file.
-2. If physical separation is required, generate the separate variant from the same reviewed commit. Publish nothing from this proof. A future local staging route must retain the verified source and provenance, compare generated content with installed content and preserve the previous artifact. Comparing a filtered tree with the unfiltered checkout will continually report drift. Git mode needs a verifiable source revision because this export omits Git metadata. Never edit a live cache in place.
-3. In [setup](../../skills/setup-mac/2026-12-13-setup-mac.py), keep idle checks, both locks, source checks, project fallbacks and backups. Add one verification inside `codex_install_transaction` after plugin add and before returning, shared by initial setup and [updates](../../skills/setup-mac/2026-12-15-update-kit.py) through `refresh_codex_kit`. Require the reviewed manifest and source, expected tree, no stale versions or unexpected hook declarations, enabled identity, expected skills, zero kit handlers, unchanged unrelated inventory and no errors or warnings. Preserve the existing updater verification too. A same-revision legacy or stale cache needs an explicit repair preview even if the version matches. Abort on any mismatch. Use a clean supported refresh with backup, never an overlay.
-4. Replace the expected four-hook success advice for this variant in setup, updater and the owner checklist. Keep the existing Stop verifier for older installs. Do not change managed policies, trust records, review prompts or hook feature flags. No kit handlers means the old successful Zeroe Stop criterion cannot apply.
+The runtime test also passes real confined marketplace, plugin, hook and skill discovery to the [setup transaction](../../skills/setup-mac/2026-12-13-setup-mac.py) on a synthetic local upgrade. It substitutes a fresh file copy for plugin add and simulates an idle machine. Real installation and fetching remain untested.
+
+Use a separate reviewed checkout for `setup-mac` and [updates](../../skills/setup-mac/2026-12-15-update-kit.py). An enabled installation can need a repair even at the same revision. Verify the configured source first. The transaction preserves the project fallbacks, checks for open sessions under the account and shared plugin locks and backs up the stores and configuration. It stages the old Zeroe cache aside before adding the plugin. It requires the reviewed manifests and Claude declarations, matching files and executable bits, one local version, the configured Git head for Git sources, enabled skills at the expected paths, no Zeroe hooks and unchanged unrelated hooks. The updater also checks the approved preview. Failure restores the prior stores and configuration.
+
+Recheck on each runtime version. Omitting the map or using an empty array can rediscover the default file. Older readers can ignore the manifest. Never infer the variant from a version string. The old `--check-stop` evidence verifier applies only to legacy installations.
 
 ## Owner validation and rollback
 
