@@ -19,7 +19,7 @@ Local results for phase one. Each completed suite had zero failures. The last li
 
 | Command | Passed | Last result |
 |---|---:|---|
-| `bash skills/setup-mac/test-codex-hook-safeguards.sh` | 11 | `OK` |
+| `bash skills/setup-mac/test-codex-hook-safeguards.sh` | 12 | `OK` |
 | `bash hooks/2026-12-12-test-core-rules.sh` | 43 | `core rules hook: 43 passed, 0 failed` |
 | `bash hooks/2026-12-06-test-session-register.sh` | 40 | `All checks passed.` |
 | `bash hooks/2026-12-12-test-dupcheck-stop.sh` | 21 | `21 passed, 0 failed` |
@@ -28,11 +28,13 @@ Local results for phase one. Each completed suite had zero failures. The last li
 | `bash skills/setup-mac/2026-12-15-test-update-kit.sh` | 56 | `kit update: 56 passed, 0 failed` |
 | `bash skills/adopt-repo/2026-12-12-test-repo-setup-check.sh` | 57 | `57 passed, 0 failed` |
 | `bash templates/2026-12-06-test-template-release.sh` | 88 | `All checks passed.` |
+| `bash templates/2026-12-12-test-template-checks.sh` | 82 | `All checks passed.` |
 | `bash skills/2026-12-12-test-skill-options.sh` | 102 | `skill options: 102 passed, 0 failed` |
 
+- The legacy-template regression failed against b115519. Adoption now holds both instruction files for review if either source cannot supply the current rules. The harness increased from 11 to 12 passes.
 - Before edits the bot, release and other six baseline suites passed 65, 87 and their listed counts respectively. The first edited bot run failed both length assertions. Removing blank lines kept the 49-line limit.
 - `python3 -I skills/coordinate/2026-12-12-share-scan.py scan --base origin/main --head HEAD` and a second pass with a private `--words` file outside Git passed 2/2. Both ended with `share-scan: no secret and no personal detail in the lines origin/main...HEAD adds.`
-- `npx jscpd@5.4.3 --no-tips --reporters ai .` passed 1/1 on the implementation tree with 234 matches, ending with `time: 127.694ms`. The separate event comparison against origin/main exited 0 with no new clones. `git diff --check origin/main...HEAD` passed silently.
+- `npx jscpd@5.4.3 --no-tips --reporters ai .` passed 1/1 on the implementation tree with 234 matches, ending with `time: 137.116ms`. The separate event comparison against origin/main exited 0 with no new clones. `git diff --check origin/main...HEAD` passed silently.
 - Local shellcheck and actionlint were unavailable. Codex execution policy files were unchanged. No live restore, paid model, sign-in or browser test. This is kit tooling without an app UI.
 - **not run** under the Codex-only dispatch, for each of `adopt-repo` and `restore-sessions` — `claude plugin eval . --case '<skill>-*' --runs 1 --ablation none --scaffold --allow-tools Write Edit --trust-plugin --no-publish`.
 

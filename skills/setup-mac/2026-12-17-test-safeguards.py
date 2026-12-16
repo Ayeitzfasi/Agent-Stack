@@ -72,6 +72,21 @@ class Instructions(Sandbox):
         return json.loads(self.call(sys.executable, "-I", ADOPT, "check", self.repo,
                                     "--format", "json").stdout)["instruction_gaps"]
 
+    def test_legacy_template(self):
+        old = self.temp / "old"
+        old.mkdir()
+        for name in ("CLAUDE.md", "AGENTS.md"):
+            (old / name).write_text("# Working rules\n")
+        local = self.repo / "CLAUDE.md"
+        local.write_text("# Working rules\nLocal policy\n")
+        result = self.call(sys.executable, "-I", ADOPT, "check", self.repo,
+                           "--template", old, "--format", "json")
+        self.assertEqual(result.returncode, 0)
+        plan = json.loads(result.stdout)
+        self.assertIn(["CLAUDE.md", "review outdated template"], plan["instruction_gaps"])
+        self.assertFalse(any(w["path"] in ("CLAUDE.md", "AGENTS.md") for w in plan["writes"]))
+        self.assertEqual(local.read_text(), "# Working rules\nLocal policy\n")
+
     def test_custom_adoption(self):
         rules, pointer = self.repo / "CLAUDE.md", self.repo / "AGENTS.md"
         rules.write_text("# Working rules\nLocal policy\n")
@@ -117,7 +132,7 @@ class Restart(Sandbox):
             "list": {"items": [dict(id=9, chatId="chat1", status="needs-you")]},
             "task-list": {"runId": "run_demo", "tasks": [
                 dict(id="task_a", status="dispatched", dispatchId="ctx_one", assignee="orca_session_id:chat_worker"),
-                dict(id="task_b", status="planned"), dict(id="task_c", status="completed")]},
+                dict(id="task_b", status="pending"), dict(id="task_c", status="completed")]},
             "worker-list": {"scope": {"run": "run_demo"}, "workers": [dict(
                 **ident, dispatchStatus="dispatched", agentTerminalHandle=None,
                 projection=dict(**ident, workspace={"id": wsid}, liveness=dict(
@@ -162,7 +177,7 @@ print(json.dumps(dict(ok=True, result=data[key])))
         self.assertEqual(first, self.recover())
         self.assertEqual((first["run"], first["items"], first["queue"], first["holds"]),
                          ("run_demo", {"9": "needs-you"}, ["next.md"], ["paused"]))
-        self.assertEqual(first["tasks"], {"task_a": "dispatched", "task_b": "planned"})
+        self.assertEqual(first["tasks"], {"task_a": "dispatched", "task_b": "pending"})
         self.assertEqual(first["workers"], {"ctx_one": dict(task="task_a", workspace=self.ws, branch="repair",
             status="running", session="orca_session_id:chat_worker", assignee="orca_session_id:chat_worker",
             liveness="live")})

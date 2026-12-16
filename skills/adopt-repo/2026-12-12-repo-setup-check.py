@@ -357,6 +357,14 @@ def instruction_gaps(repo, repo_real, template):
     """Offer append-only changes for missing blocks. Hold ambiguous edits for review."""
     gaps = []
     for name in ("AGENTS.md", CLAUDE_MD):
+        source = read_text(os.path.join(DEFAULT_TEMPLATE, name)) or ""
+        marker = "<!-- jscpd:ignore-start — Agents load"
+        expected = source.partition(marker)
+        block = (expected[1] + expected[2] if name == CLAUDE_MD else source).strip()
+        candidate = os.path.join(template, name)
+        if not block or os.path.islink(candidate) or block not in (read_text(candidate) or ""):
+            gaps.append((name, "review outdated template"))
+            continue
         path = os.path.join(repo, name)
         if not os.path.lexists(path):
             continue  # copied by the starter plan
@@ -364,22 +372,18 @@ def instruction_gaps(repo, repo_real, template):
             gaps.append((name, "review link or special file"))
             continue
         text = read_text(path)
-        source = read_text(os.path.join(template, name))
-        if not text or not source:
+        if not text:
             gaps.append((name, "review empty or unreadable instructions"))
         elif name == "AGENTS.md":
-            if source.strip() not in text:
+            if block not in text:
                 gaps.append((name, "review custom pointer" if "Core rules for every session" in text
                              else "append starter pointer"))
-        else:
-            marker = "<!-- jscpd:ignore-start — Agents load"
-            block = source[source.index(marker):].strip()
-            if block not in text:
-                if "Core rules for every session" in text or "Zeroe core rules" in text:
-                    gaps.append((name, "review changed rules"))
-                elif WORKER_RULES_HEADING in text.splitlines():
-                    gaps.append((name, "append core rules"))
-                # Otherwise appending the whole worker section includes the rules.
+        elif block not in text:
+            if "Core rules for every session" in text or "Zeroe core rules" in text:
+                gaps.append((name, "review changed rules"))
+            elif WORKER_RULES_HEADING in text.splitlines():
+                gaps.append((name, "append core rules"))
+            # Otherwise appending the whole worker section includes the rules.
     if os.path.lexists(os.path.join(repo, "AGENTS.override.md")):
         gaps.append(("AGENTS.override.md", "review active override"))
     return gaps
@@ -537,6 +541,11 @@ def check(repo, template, screens_opt, remote):
     gaps = instruction_gaps(repo, repo_real, template)
     if outdated or conflicts:
         gaps = [(name, "review conflicting rules" if action.startswith("append") else action)
+                for name, action in gaps]
+    # A conflicting or redirected entry point makes the pair unsafe to patch automatically.
+    if any(action.startswith("review") for _, action in gaps):
+        writes = [w for w in writes if w["path"] not in ("AGENTS.md", CLAUDE_MD)]
+        gaps = [(name, "review instructions together" if action.startswith("append") else action)
                 for name, action in gaps]
     for name, action in gaps:
         if action.startswith("append"):
