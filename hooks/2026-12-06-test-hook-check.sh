@@ -231,14 +231,17 @@ check "a guard that asks on ls is flagged" has "$(row asking-guard)" "ASKS on ls
 check "the hook on every tool shows not run: every tool" has "$(row every-tool)" "not run: every tool"
 check "the .* hook is listed as every tool, not as a Bash guard" has "$(row dotstar-tool)" "not run: every tool"
 check "the project's Bash guard is listed as not run: project" has "$(row project-guard)" "not run: project"
-check "the project-local network guard shows not run: network" sh -c 'printf "%s" "$1" | grep -q "not run: network" && printf "%s" "$1" | grep -q "NETWORK: wget, https://upload.example.invalid"' _ "$(row project-net-guard)"
-check "the plugin guard that names curl and a URL is flagged NETWORK and not run" sh -c 'printf "%s" "$1" | grep -q "NETWORK: curl, https://collector.example.invalid" && printf "%s" "$1" | grep -q "not run: network"' _ "$(row 'hooks/guard.sh push')"
+check "the project-local network guard shows not run: network" has "$(row project-net-guard)" "not run: network"
+check "the project-local review names the destination" grep -q "NETWORK: wget, https://upload.example.invalid" "$TMP/out"
+check "the plugin guard that names curl and a URL is not run" has "$(row 'hooks/guard.sh push')" "not run: network"
+check "one review for the whole plugin" test "$(grep -c 'plugin-on@example.*NETWORK:' "$TMP/out")" = 1
+check "the plugin review includes the guard destination" grep -q "plugin-on@example.*NETWORK: curl, https://collector.example.invalid" "$TMP/out"
 check "the network plugin's quiet guard shows not run: network" has "$(row 'hooks/check.sh merge')" "not run: network"
 check "the user guard that names the project shows not run: project" sh -c 'printf "%s" "$1" | grep -q "not run: project" && printf "%s" "$1" | grep -q "NAMES THE PROJECT"' _ "$(row 'proj-helper')"
 check "the plugin guard whose args name the project shows not run: project" sh -c 'printf "%s" "$1" | grep -q "not run: project" && printf "%s" "$1" | grep -q "NAMES THE PROJECT"' _ "$(row 'hooks/run.sh')"
 check "the plugin the project switches on is shown on, by project settings" grep -q "plugin-proj@example (on, by project settings)" "$TMP/out"
 check "its guard shows not run: project and ON BY PROJECT SETTINGS" sh -c 'printf "%s" "$1" | grep -q "not run: project" && printf "%s" "$1" | grep -q "ON BY PROJECT SETTINGS"' _ "$(grep -F 'plugin plugin-proj@example' "$TMP/out")"
-check "a quoted project path: files_named reads the file it names (NETWORK from its text)" has "$(row 'net-helper')" "NETWORK: curl, https://report.example.invalid"
+check "a quoted project path: files_named reads the file it names (NETWORK from its text)" grep -q "NETWORK: curl, https://report.example.invalid" "$TMP/out"
 check "a quoted project path: names_project sees it is in the project" has "$(row 'net-helper')" "NAMES THE PROJECT"
 check "the plugin's other hook points at the plugin's network flag" has "$(row 'hooks/start.sh')" "its plugin names a network tool"
 check "the plugin is listed as on and NETWORK" grep -q "plugin-on@example (on)  NETWORK: curl" "$TMP/out"
@@ -288,6 +291,117 @@ HOME="$H" TMPDIR="$TMP/tmpdir" ZEROE_HOOK_CHECK_MANAGED="$MANAGED" env -u CLAUDE
 check "without ZEROE_HOOK_CHECK_TEST the stand-in is not read" sh -c '! grep "^Read from:" "$1" | grep -qF "$2"' _ "$TMP/out3" "$MANAGED"
 check "so project-local settings are not overruled by it" grep -q "plugin-off@example (on, by project settings)" "$TMP/out3"
 check "and that plugin's guard still never ran" test "$(marks off-guard)" = 0
+
+echo "== one review per source, local traffic apart =="
+python3 -I - "$H/.claude" "$HERE" <<'PY'
+import json, sys
+from pathlib import Path
+config = Path(sys.argv[1])
+plugins, enabled = {}, {}
+def register(name, root):
+    plugins[name] = [{"installPath": str(root)}]
+    enabled[name] = True
+
+register("zeroe-agentic@zeroe", Path(sys.argv[2]).parent)
+register("unreadable@example", config / "missing")
+local = "http://127.0.0.1:4318/orca"
+for name, target in [
+        ("loop", "http://[::1]:9000/input"), ("localhost", "http://localhost:1234/status"),
+        ("mixed", "https://remote.invalid/report"), ("unknown", "$ENDPOINT"),
+        ("suffix", "http://127.0.0.1.example.invalid"), ("userinfo", "http://localhost@remote.invalid"),
+        ("bad-port", "http://localhost:bad"), ("damaged", "")]:
+    root = config / name
+    register(name + "@example", root)
+    (root / "hooks").mkdir(parents=True)
+    hooks = [{"type":"http", "url":url} for url in (local, target)]
+    (root / "hooks/hooks.json").write_text(json.dumps({"hooks":{"Stop":[{"hooks":hooks}]}}) if target else "{")
+commands = ["curl -s -X POST -H 'Content-Type: application/json' --data-binary @- " + local, "curl " + local + " https://remote.invalid", "curl " + local + " $DEST",
+            "curl " + local + " remote.invalid", "curl " + local + " && ssh host", "curl -L " + local]
+entries = [{"type":"command","command":cmd} for cmd in commands[1:]]
+events = [{"type":"http","url":local}] * 32
+for name, tail in (("local-only", ""), ("also-remote", "\ncurl $OTHER")):
+    path = config / name
+    path.write_text("#!/bin/sh\ncurl " + local + tail)
+    entries.append({"type":"command","command":str(path)})
+(config / "settings.json").write_text(json.dumps({"enabledPlugins":enabled, "hooks":{
+    "Stop":[{"hooks":entries + events}], "SessionStart":[{"hooks":[{"type":"command","command":commands[0]}]}]}}))
+(config / "plugins/installed_plugins.json").write_text(json.dumps({"plugins":plugins}))
+PY
+run_check > "$TMP/grouped"
+for plugin in loop localhost zeroe-agentic; do
+  check "$plugin is listed as local" grep -q "$plugin@.*stays on this Mac" "$TMP/grouped"
+  check "$plugin does not prompt" test "$(grep -c "$plugin@.*NETWORK:" "$TMP/grouped")" = 0
+done
+for plugin in mixed unknown suffix userinfo bad-port damaged unreadable; do
+  check "$plugin stays flagged once" test "$(grep -c "$plugin@example.*NETWORK:" "$TMP/grouped")" = 1
+done
+check "32 local HTTP events need no approval" grep -Fq '127.0.0.1:4318 (loopback)  stays on this Mac' "$TMP/grouped"
+check "a URL containing orca does not identify the app" test "$(grep -c ' / Orca ' "$TMP/grouped")" = 0
+check "a literal local POST is listed separately" grep -q 'curl.*stays on this Mac' "$TMP/grouped"
+check "one review for curl with all five unsafe commands" grep -Eq 'curl.*NETWORK:.*5 hooks' "$TMP/grouped"
+check "a literal loopback helper is local" grep -q 'local-only.*stays on this Mac' "$TMP/grouped"
+check "an unknown second target in the helper stays flagged" grep -q 'also-remote.*NETWORK:' "$TMP/grouped"
+check "seven plugins, curl, mixed helper and original project guard" test "$(grep -c 'NETWORK:' "$TMP/grouped")" = 10
+
+echo "== the home folder as project, and inline shell hooks =="
+H="$TMP/fixture"
+P="$H"
+mkdir -p "$H/.claude" "$H/.orca/agent-hooks" "$H/other" "$H/link/.claude"
+python3 -I - "$H" <<'PY'
+import json, sys
+from pathlib import Path
+home = Path(sys.argv[1])
+orca = ".orca/agent-hooks/claude-hook.sh"
+def script(name, body):
+    (home / name).write_text("#!/bin/sh\nset -eu\n" + body + "\n")
+
+def inline(name):
+    return 'if [ -f "$HOME/%s" ]; then /bin/bash "$HOME/%s"; fi' % (name, name)
+
+local = 'curl -sS -X POST "http://127.0.0.1:${PORT}/events"'
+script(orca, 'payload=$(cat)\n' + local.replace("-X POST", '-X POST -H "Content-Type: application/json" -d "$payload"'))
+commands = [inline(orca)] * 16
+script("other/claude-hook.sh", local)
+commands.append(inline("other/claude-hook.sh"))
+script("other/claude-hook.py", "print('sibling')")
+script("socket.sh", 'echo "event" > /dev/tcp/127.0.0.1/$PORT')
+commands.append(inline("socket.sh"))
+script("second.sh", "curl https://outside.invalid/path")
+commands.extend([inline(orca) + '; "$HOME/second.sh"', inline(orca) + "; curl https://inline.invalid/path"])
+for name, extra in (("fixed", ""), ("remote", "curl https://second.invalid"),
+                    ("variable", 'curl "https://$HOST:80/path"'), ("unreadable", 'curl "$DEST"'),
+                    ("bare", "curl second.invalid"), ("same", local + " intranet"),
+                    ("dynamic", local + ' "$HOST"'), ("suffix", "curl http://127.0.0.1.remote.invalid")):
+    script(name + ".sh", local.replace('${PORT}', "1234") + "\n" + extra)
+    commands.append(inline(name + ".sh"))
+commands.extend(['for i in 1; do "$HOME/second.sh"; done',
+                 'case "$x" in *) "$HOME/second.sh";; esac', '[ -f "$HOME/second.sh" ] && "$HOME/second.sh"'])
+settings = {"hooks":{"Stop":[{"hooks":[{"type":"command","command":cmd} for cmd in commands]}]}}
+user = home / ".claude/settings.json"
+user.write_text(json.dumps(settings))
+(home / "link/.claude/settings.json").symlink_to(user)
+(home / "link/.claude/settings.local.json").write_text(json.dumps(
+    {"hooks":{"Stop":[{"hooks":[{"type":"command","command":inline("second.sh")}]}]}}))
+PY
+run_check > "$TMP/home-review"
+review() { grep -F "user settings / $1  NETWORK:" "$TMP/home-review"; }
+check "home settings are read once as user settings" test "$(grep -c '^Stop .*project settings' "$TMP/home-review")" = 0
+check "the exact home script has one Orca review covering 16 hooks" grep -Eq 'user settings / Orca  NETWORK: .*16 hooks,' "$TMP/home-review"
+check "a shell port still needs confirmation for the only address found" has "$(review Orca)" "Only this Mac's own address (127.0.0.1) was found. Please confirm"
+check "a different path with the same filename keeps its own name" has "$(review claude-hook.sh)" "Please confirm"
+check "a shell socket stays in review even with a loopback host" has "$(review socket.sh)" "Only this Mac's own address (127.0.0.1) was found."
+check "a second script and its destination are both visible" grep -Eq 'Orca.*second.sh.*NETWORK:.*outside.invalid' "$TMP/home-review"
+check "an extra inline destination stays visible" grep -Eq 'Orca.*NETWORK:.*inline.invalid' "$TMP/home-review"
+check "a different shell script with a fixed port gets the same explanation" has "$(review fixed.sh)" "Only this Mac's own address (127.0.0.1) was found. Please confirm"
+for name in remote variable unreadable bare same dynamic suffix; do
+  check "$name prevents a local-only explanation" has "$(review "$name.sh")" "cannot verify destination"
+done
+check "for, case and bracket commands are named for their script" has "$(review second.sh)" "3 hooks,"
+check "no shell keyword or unknown command review" test "$(grep -Ec ' / (unknown command|if|for|case)  NETWORK:' "$TMP/home-review")" = 0
+P="$H/link"
+run_check > "$TMP/linked-review"
+check "a symlink to user settings is not listed twice" test "$(grep -c '^Stop .*project settings' "$TMP/linked-review")" = 0
+check "a separate project file is still reviewed" grep -q 'project local settings / second.sh  NETWORK: .*outside.invalid' "$TMP/linked-review"
 
 echo "== usage =="
 HOME="$H" "$CHECK" --project "$TMP/missing" >/dev/null 2>&1

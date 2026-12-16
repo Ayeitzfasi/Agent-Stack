@@ -356,10 +356,12 @@ def apply_codex(change):
 
 def bot_install(kit, preview=False):
     if not shutil.which("orca"):
-        return False, "Orca is unavailable. No bot instructions changed."
+        return None, "Orca is unavailable. No bot instructions changed."
     script = kit.root / "skills/setup-mac/2026-12-14-bots.py"
     command = [sys.executable, "-I", str(script), "install", "--shared"]
     rc, out = setup.run(command + (["--dry-run"] if preview else []))
+    if rc == 3 and out.startswith("REFUSED: Orca did not answer"):
+        return None, out.strip()
     return rc == 0 and not re.search(r"^(left|skip):", out, re.M), out.strip()
 
 
@@ -426,7 +428,9 @@ def main(argv):
     if changes and not todo and not failed:
         kit = changes[0].kit
         ok, bot_plan = bot_install(kit, preview=True)
-        if re.search(r"^would (write|update):", bot_plan, re.M):
+        if ok is None and args.check:
+            print("Orca is unavailable, so the bots were not checked. Open Orca and check again.")
+        elif re.search(r"^would (write|update):", bot_plan, re.M):
             repair = kit
         elif not ok:
             print(bot_plan)
@@ -442,6 +446,8 @@ def main(argv):
         print(bot_plan)
     else:
         preview(changes)
+        if args.check:
+            print("The bots were not checked. Open Orca before applying the kit changes.")
     approval = hashlib.sha256(repr((todo, repair, bot_plan)).encode()).hexdigest()[:16]
     if todo and stop_for_sessions(todo):
         return 0 if args.check else 1

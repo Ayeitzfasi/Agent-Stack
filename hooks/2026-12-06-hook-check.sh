@@ -41,8 +41,9 @@
 # A guard it runs may still write its own log, as it would in a session.
 #
 # What it looks at to flag NETWORK: each hook's command, its args, the files they name, and
-# files beside those with the same name; for a plugin, every file in its hooks folder and its
-# .mcp.json. A helper script reached some other way, for example a path built at run time or
+# files beside those with the same name, plugin hook code and .mcp.json. Report one decision
+# per plugin or app. Keep even loopback guards out of timing. A helper script reached some
+# other way, for example a path built at run time or
 # a program found on PATH, is not seen. So a guard with no flag can still send data out.
 #
 # What it prints leaves secrets out: a URL is shown as its scheme and host only, with no
@@ -61,8 +62,7 @@
 #   ASKS/DENIES  the guard asked or refused on the harmless `ls`.
 # TIME shows the middle time, or why the hook was not run: "not run: project",
 # "not run: network", "not run: every tool", or "-" for any other hook.
-# A plugin is flagged NETWORK as a whole when any file in its hooks folder or its .mcp.json
-# names a network tool or a URL.
+# Any uncertain destination keeps the whole plugin in the review.
 #
 # Exits 0 after printing the table, 2 on a usage error. Works with macOS's bash 3.2 and python3.
 
@@ -87,11 +87,13 @@ if [ -z "$project" ]; then
 fi
 [ -d "$project" ] || { echo "not a folder: $project" >&2; exit 2; }
 
-exec python3 -I - "$project" "$run_project" <<'PY'
-import json, os, re, shlex, shutil, statistics, subprocess, sys, tempfile, time
+exec python3 -I - "$project" "$run_project" "$0" <<'PY'
+import hashlib, json, os, re, shlex, shutil, statistics, subprocess, sys, tempfile, time
+from pathlib import Path
 
 project = os.path.realpath(sys.argv[1])
 run_project = sys.argv[2] == "1"
+kit_hooks = Path(sys.argv[3]).resolve().parent
 # Where macOS keeps Claude Code's managed settings. The test points this at a made-up file,
 # but only when both test-only variables are set, so a normal run always reads the real one.
 MANAGED = "/Library/Application Support/ClaudeCode/managed-settings.json"
@@ -115,7 +117,7 @@ SAMPLE = "ls"
 NET = re.compile(
     r"\b(curl|wget|ncat|netcat|nc|telnet|ssh|scp|sftp|rsync|ftp|gh|XMLHttpRequest|WebSocket|axios|urllib|"
     r"requests\.(?:get|post|put|request)|socket\.socket|https?\.request|net\.connect|fetch(?=\s*\())\b"
-    r"|https?://[^\s\"'`)>]+|/dev/tcp/"
+    r"|[a-z][\w+.-]*://[^\s\"'`)>]+|/dev/(?:tcp|udp)/", re.I
 )
 CODE_EXT = {"", ".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".ts", ".py", ".rb", ".pl", ".json"}
 
@@ -131,12 +133,12 @@ def read_json(path):
 def read_text(path, limit=1_000_000):
     try:
         with open(path, "rb") as f:
-            data = f.read(limit)
-        if b"\0" in data[:4096]:
-            return ""
-        return data.decode("utf-8", "replace")
-    except Exception:
-        return ""
+            data = f.read(limit + 1)
+        if len(data) <= limit and b"\0" not in data:
+            return data.decode("utf-8")
+    except (OSError, UnicodeError):
+        pass
+    return None
 
 
 # Secrets that may sit in a hook's command or a URL. Matches are shown as ***.
@@ -196,6 +198,142 @@ def net_hits(text):
     return seen
 
 
+# Deliberately narrow. Do not infer a destination from a substring of a URL,
+# a variable, an option value, or the first address of several.
+LOOPBACK = r"(?:localhost|127(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}|\[::1\])"
+LOCAL_URL = re.compile(r"https?://" + LOOPBACK + r"(?::([0-9]{1,5}))?(?:/[a-z0-9_./~-]*)?", re.I | re.ASCII)
+# For the review explanation only. A variable port never makes a script safe to run.
+PORT = r"(?:[0-9]{1,5}|\$(?:\w+|\{\w+\}))"
+REVIEW_URL = re.compile(r"https?://(" + LOOPBACK + r")(?::" + PORT + r")?(?:[/?#].*)?", re.I | re.ASCII)
+REVIEW_SOCKET = re.compile(r"(" + LOOPBACK + r")/" + PORT + r"""(?=$|[\s"';&|)])""", re.I | re.ASCII)
+ORCA_SCRIPT = os.path.join(home, ".orca", "agent-hooks", "claude-hook.sh")
+SHELLS = {"/bin/sh", "/bin/bash", "/bin/zsh"}
+
+
+def local_url(value):
+    match = LOCAL_URL.fullmatch(value)
+    return bool(match and (not match[1] or 0 < int(match[1]) <= 65535))
+
+
+def local_command(text, *, explain=False):
+    """Strict for local classification. For review text only, allow ports and payloads from shell variables."""
+    try:
+        words = shlex.split(text)
+    except ValueError:
+        return False
+    if not words:
+        return False
+    if explain and words[0] == "wget":
+        targets = [word for word in words[1:] if word not in ("-q", "--quiet")]
+        return bool(targets) and all(REVIEW_URL.fullmatch(word) for word in targets)
+    if words[0] not in ("curl", "/usr/bin/curl"):
+        return False
+    urls = 0
+    args = iter(words[1:])
+    for word in args:
+        if local_url(word) or (explain and REVIEW_URL.fullmatch(word)):
+            urls += 1
+        elif re.fullmatch(r"-[fsSq]+|--(?:silent|fail|show-error)", word):
+            continue
+        else:
+            value = next(args, None)
+            if value is None:
+                return False
+            if word in ("-X", "--request") and (explain or value == "POST"):
+                continue
+            if word in ("-d", "--data", "--data-binary") and (explain or value == "@-"):
+                continue
+            if word in ("-H", "--header") and (explain or value.lower() == "content-type: application/json"):
+                continue
+            if word in ("-m", "--max-time", "--connect-timeout") and (explain or value.isdigit()):
+                continue
+            if explain and word in ("--data-raw", "--json", "--noproxy", "-o", "--output"):
+                continue
+            return False
+    return urls > 0
+
+
+def app_name(command, htype, files, inline_hits):
+    if htype == "http":
+        match = URL.fullmatch(command)
+        return match.group(2) if match and match.group(2) else "unknown HTTP hook"
+    if htype != "command":
+        return str(htype)
+    # A wrapper's first word may be a shell keyword. Use all the scripts it names.
+    names = []
+    for path in files:
+        if path in SHELLS:
+            continue
+        if path == ORCA_SCRIPT:
+            names.insert(0, "Orca")
+        elif Path(path).suffix in CODE_EXT or os.access(path, os.X_OK):
+            name = os.path.basename(path)
+            names.append(name if name != "Orca" else "script named Orca")
+    if names:
+        if "Orca" in names and inline_hits:
+            names.append("inline command")
+        return " + ".join(names)
+    try:
+        program = os.path.basename(shlex.split(command)[0])
+        if re.fullmatch(r"[\w.-]+", program) and program not in ("if", "case", "for", "while", "until"):
+            return program if program != "Orca" else "command named Orca"
+    except (ValueError, IndexError):
+        pass
+    return "inline shell"
+
+
+reviews = {}
+UNKNOWN = "cannot verify destination"
+
+
+def review_hosts(parts):
+    """Describe literal hosts in a shell hook. Never change its review or timing decision."""
+    hosts = set()
+    for text in parts:
+        if text is None:
+            return None
+        for line in re.sub(r"\\\r?\n", " ", text).splitlines():
+            # Inspect every endpoint before redaction. A second host or an
+            # unreadable target anywhere rules out the loopback explanation.
+            for token in NET.finditer(line):
+                word = token.group()
+                tail = line[token.end():]
+                if "://" in word:
+                    match = REVIEW_URL.fullmatch(word.rstrip(";"))
+                    if not match or word.count("://") != 1:
+                        return None
+                    hosts.add(match[1])
+                elif word.startswith("/dev/"):
+                    match = REVIEW_SOCKET.match(tail)
+                    if not match:
+                        return None
+                    hosts.add(match[1])
+                elif word in ("curl", "wget"):
+                    request = re.split(r"[;|)]|\s+\d*>", tail, maxsplit=1)[0]
+                    if not local_command(word + request, explain=True):
+                        return None
+                else:
+                    return None
+    return hosts or None
+
+
+def record(label, evidence, hits=(), local=False, count=0, hosts=None):
+    group = reviews.setdefault(label, {"hits": [], "local": False, "count": 0, "digest": hashlib.sha256(),
+                                       "hosts": set()})
+    if hits and group["hosts"] is not None:
+        if hosts:
+            group["hosts"].update(hosts)
+        else:
+            group["hosts"] = None
+    # A path, argument or hook body can change without changing the redacted display.
+    group["digest"].update(json.dumps(evidence, sort_keys=True).encode() + b"\0")
+    group["count"] += count
+    group["local"] |= local
+    for hit in hits:
+        if hit not in group["hits"]:
+            group["hits"].append(hit)
+
+
 def expand(s, root):
     s = s.replace("${CLAUDE_PLUGIN_ROOT}", root or "").replace("$CLAUDE_PLUGIN_ROOT", root or "")
     s = s.replace("${CLAUDE_PROJECT_DIR}", project).replace("$CLAUDE_PROJECT_DIR", project)
@@ -239,7 +377,7 @@ def files_named(command, args, root):
                     extra.append(p)
         except OSError:
             pass
-    return sorted(set(found + extra))
+    return found, sorted(set(found + extra))
 
 
 def names_project(command, args, root):
@@ -254,20 +392,50 @@ def names_project(command, args, root):
     return False
 
 
-def plugin_net(root):
-    hits = []
-    for base in (os.path.join(root, "hooks"),):
-        for dp, dn, fn in os.walk(base):
+def local_script(text):
+    if not text:
+        return False
+    # Only a single literal request, optionally preceded by a shell shebang.
+    body = re.sub(r"^#!/bin/(?:ba)?sh\n", "", text).strip()
+    return "\n" not in body and local_command(body)
+
+
+def file_hits(path, text, kit):
+    if text is None:
+        return [UNKNOWN]
+    if kit and Path(path).name == "2026-12-06-session-register.sh":
+        # These are the register's two Git URL grammar lines. An actual ssh
+        # command, even in the register, must still reach the scanner.
+        text = text.replace("scheme://[user@]host[:port]/.../owner/name[.git]   scheme http, https, ssh, git, git+ssh, ssh+git", "")
+        text = text.replace("http|https|ssh|git|git+ssh|ssh+git)", "")
+    return net_hits(text)
+
+
+def plugin_net(root, label, kit):
+    base = Path(root) / "hooks"
+    files = []
+    if base.exists():
+        for dp, dn, fn in os.walk(base, onerror=lambda e: record(label, "unreadable", [UNKNOWN])):
             dn[:] = [d for d in dn if d not in ("node_modules", ".git")]
             for n in fn:
-                if os.path.splitext(n)[1] in CODE_EXT:
-                    for h in net_hits(read_text(os.path.join(dp, n))):
-                        if h not in hits:
-                            hits.append(h)
-    for h in net_hits(read_text(os.path.join(root, ".mcp.json"))):
-        if h not in hits:
-            hits.append(h)
-    return hits
+                path = Path(dp) / n
+                if path == base / "hooks.json" or path.suffix not in CODE_EXT:
+                    continue
+                # Unregistered tools and test fixtures in the reviewed kit mention
+                # network commands. Still scan any named file, including these.
+                if kit and path.parent == base and ("-test-" in n or n in (
+                        "2026-12-06-hook-check.sh", "2026-12-06-guard-hard-rules.sh")):
+                    reference = read_text(kit_hooks / n)
+                    if reference is not None and read_text(path) == reference:
+                        continue
+                files.append(path)
+    mcp = Path(root) / ".mcp.json"
+    if mcp.exists():
+        files.append(mcp)
+    for path in sorted(files):
+        text = read_text(path)
+        local = local_script(text)
+        record(label, [str(path), text], [] if local else file_hits(path, text, kit), local=local)
 
 
 def matches_tool(matcher, tool):
@@ -291,22 +459,29 @@ def matches_bash(matcher):
 
 
 rows = []          # one per hook
-plugin_flags = []  # (plugin, state, hits)
-plugin_hits = {}   # plugin root -> hits
+plugin_labels = {}   # plugin root -> group in the review
 
 
 def add_hooks(hooks_obj, source, root, on, by_project=False):
+    label = plugin_labels.get(root, source)
+    if hooks_obj is None and root is None:
+        return
     if not isinstance(hooks_obj, dict):
+        record(label, hooks_obj, [UNKNOWN])
         return
     for event, groups in hooks_obj.items():
         if not isinstance(groups, list):
+            record(label, groups, [UNKNOWN])
             continue
         for g in groups:
-            if not isinstance(g, dict):
+            if not isinstance(g, dict) or not isinstance(g.get("hooks"), list):
+                record(label, g, [UNKNOWN])
                 continue
             matcher = g.get("matcher")
-            for h in g.get("hooks") or []:
-                if isinstance(h, dict):
+            for h in g["hooks"]:
+                if not isinstance(h, dict):
+                    record(label, h, [UNKNOWN])
+                else:
                     rows.append({"event": event, "matcher": matcher, "source": source, "root": root,
                                  "on": on, "by_project": by_project, "hook": h})
 
@@ -318,9 +493,23 @@ def add_hooks(hooks_obj, source, root, on, by_project=False):
 enabled = {}
 enabled_trusted = {}
 read_from = []
+seen_settings = set()
 for label, path, own in SETTINGS:
+    # User settings come first. The home project and symlinks can name the very same file.
+    try:
+        info = os.stat(path)
+    except OSError:
+        if os.path.lexists(path):
+            record(label, None, [UNKNOWN])
+        continue
+    identity = (info.st_dev, info.st_ino)
+    if identity in seen_settings:
+        continue
+    seen_settings.add(identity)
     d = read_json(path)
     if not isinstance(d, dict):
+        if os.path.lexists(path):
+            record(label, None, [UNKNOWN])
         continue
     read_from.append(path)
     add_hooks(d.get("hooks"), label, None, True)
@@ -330,28 +519,44 @@ for label, path, own in SETTINGS:
             enabled_trusted.update(d["enabledPlugins"])
 
 # ---- installed plugins
-inst = read_json(os.path.join(config, "plugins", "installed_plugins.json")) or {}
+index = os.path.join(config, "plugins", "installed_plugins.json")
+inst = read_json(index)
 plugins = inst.get("plugins") if isinstance(inst, dict) else None
-for name, entries in (plugins or {}).items():
-    for e in (entries if isinstance(entries, list) else [entries]):
-        if not isinstance(e, dict) or not e.get("installPath"):
+if not isinstance(plugins, dict):
+    if os.path.lexists(index):
+        record("plugin list", None, [UNKNOWN])
+    plugins = {}
+for name, entries in plugins.items():
+    for e in (entries if isinstance(entries, list) and entries else [entries]):
+        if (not isinstance(e, dict) or not isinstance(e.get("installPath"), str)
+                or not e["installPath"] or "\0" in e["installPath"]):
+            record(name + (" (off)" if enabled.get(name) is False else " (unknown)"), e, [UNKNOWN])
             continue
         root = os.path.realpath(os.path.expanduser(e["installPath"]))
         on = enabled.get(name) is True
         # On only because the project's settings say so: its guards count as project guards.
         by_project = on and enabled_trusted.get(name) is not True
+        state = "on, by project settings" if by_project else "on" if on else "off"
+        label = "%s (%s)" % (name, state)
+        plugin_labels[root] = label
+        kit = name == "zeroe-agentic@zeroe"
         hook_sources = []
+        if not os.path.isdir(root):
+            record(label, root, [UNKNOWN])
         default = os.path.join(root, "hooks", "hooks.json")
-        if os.path.isfile(default):
+        if os.path.lexists(default):
             hook_sources.append(read_json(default))
-        manifest = read_json(os.path.join(root, ".claude-plugin", "plugin.json")) or {}
+        metadata = os.path.join(root, ".claude-plugin", "plugin.json")
+        manifest = read_json(metadata)
+        if os.path.lexists(metadata) and not isinstance(manifest, dict):
+            record(label, None, [UNKNOWN])
         mh = manifest.get("hooks") if isinstance(manifest, dict) else None
         for item in (mh if isinstance(mh, list) else [mh] if mh else []):
-            if isinstance(item, str):
+            if isinstance(item, str) and "\0" not in item:
                 p = os.path.realpath(os.path.join(root, item))
-                if p != os.path.realpath(default) and os.path.isfile(p):
+                if p != os.path.realpath(default) or not os.path.isfile(p):
                     hook_sources.append(read_json(p))
-            elif isinstance(item, dict):
+            else:
                 hook_sources.append(item)
         count = 0
         for hs in hook_sources:
@@ -359,11 +564,18 @@ for name, entries in (plugins or {}).items():
                 before = len(rows)
                 add_hooks(hs.get("hooks", hs), "plugin " + name, root, on, by_project)
                 count += len(rows) - before
+                if len(rows) > before:
+                    continue
+            record(label, hs, [UNKNOWN])
         if count:
             read_from.append(root)
-            plugin_hits[root] = plugin_net(root)
-            state = "on, by project settings" if by_project else "on" if on else "off"
-            plugin_flags.append((name, state, plugin_hits[root]))
+            record(label, root)
+            if kit:
+                # A familiar plugin name alone cannot establish that its hooks are ours.
+                shipped = read_json(kit_hooks / "hooks.json")
+                same = shipped is not None and hook_sources == [shipped]
+                record(label, same, [] if same else [UNKNOWN], local=same)
+            plugin_net(root, label, kit)
 
 
 # ---- flag and time
@@ -407,7 +619,7 @@ scratch = tempfile.mkdtemp(prefix="zeroe-hook-check.")
 try:
     for r in rows:
         h = r["hook"]
-        htype = h.get("type", "command")
+        htype = str(h.get("type", "command"))
         command = str(h.get("command") or h.get("url") or h.get("prompt") or "")
         args = [str(a) for a in h.get("args") or []] if isinstance(h.get("args"), list) else []
         r["type"] = htype
@@ -419,26 +631,71 @@ try:
             flags.append("PLUGIN OFF")
         if r["by_project"]:
             flags.append("ON BY PROJECT SETTINGS")
-        hits = net_hits(command + " " + " ".join(args))
+        label = plugin_labels.get(r["root"])
+        raw = " ".join([command, *args])
+        hits = net_hits(raw)
+        inline_hits = bool(hits)
+        parts = [raw]
+        local = False
         if htype == "http":
-            hits = hits or ["http hook"]
-        r["files"] = files_named(command, args, r["root"]) if htype == "command" else []
+            local = local_url(command) and command == h.get("url") and not h.get("args") and not h.get("command")
+            hits = hits or [UNKNOWN]
+        elif htype == "command":
+            local = local_command(raw) and isinstance(h.get("args", []), list)
+            if not h.get("command") or h.get("url") or not isinstance(h.get("args", []), list):
+                local = False
+                hits.append(UNKNOWN)
+        else:
+            hits = hits or [UNKNOWN]
+        if local:
+            hits = []
+        # Scan same-stem siblings too, but only name scripts the command itself mentions.
+        named, r["files"] = files_named(command, args, r["root"]) if htype == "command" else ([], [])
+        evidence = [r["event"], r["matcher"], h]
         for f in r["files"]:
-            for x in net_hits(read_text(f)):
-                if x not in hits:
-                    hits.append(x)
-        if hits:
-            flags.append("NETWORK: " + ", ".join(hits[:4]))
-        elif r["root"] and plugin_hits.get(r["root"]):
+            text = read_text(f)
+            evidence.append([f, text])
+            if f not in SHELLS:
+                parts.append(text)
+            if f == ORCA_SCRIPT:
+                # Keep the shell wrapper in review even if its only visible target is local.
+                hits.extend(net_hits(text) or [UNKNOWN])
+            elif local_script(text):
+                local = True
+            else:
+                hits.extend(file_hits(f, text, r["source"] == "plugin zeroe-agentic@zeroe"))
+        if htype == "command" and not r["files"] and any(
+                key in raw for key in ("CLAUDE_PLUGIN_ROOT", "CLAUDE_PROJECT_DIR")):
+            hits.append(UNKNOWN)
+        hosts = None
+        if not label and (hits or local):
+            label = r["source"] + " / " + app_name(command, htype, named, inline_hits)
+            if hits and htype == "command":
+                hosts = review_hosts(parts)
+                if not hosts and (r["files"] or any("://" in hit for hit in hits)):
+                    hits.append(UNKNOWN)
+            if local and not hits:
+                label += " (loopback)"
+        if label:
+            record(label, evidence, hits, local, count=1, hosts=hosts)
+        r["network"] = bool(hits or local)
+        if r["network"]:
+            flags.append("see summary")
+        r["flags"] = flags
+
+    # Decide timing only after seeing every hook in the plugin, including later events.
+    for r in rows:
+        h, htype, command, args, flags = (r[key] for key in ("hook", "type", "command", "args", "flags"))
+        plugin_network = bool(r["root"] and reviews[plugin_labels[r["root"]]]["hits"])
+        if plugin_network and not r["network"]:
             flags.append("its plugin names a network tool or URL (see below)")
         in_project = htype == "command" and r["source"] not in PROJECT_SOURCES and names_project(command, args, r["root"])
         if in_project:
             flags.append("NAMES THE PROJECT")
         project_guard = r["source"] in PROJECT_SOURCES or r["by_project"] or in_project
-        plugin_network = bool(r["root"] and plugin_hits.get(r["root"]))
         r["time"] = "-"
         guard = r["event"] == "PreToolUse" and matches_bash(r["matcher"]) and htype == "command"
-        if guard and r["on"] and (hits or plugin_network):
+        if guard and r["on"] and (r["network"] or plugin_network):
             r["time"] = "not run: network"
         elif guard and r["on"] and project_guard and not run_project:
             r["time"] = "not run: project"
@@ -475,7 +732,6 @@ try:
                 flags.append(last)
         elif r["event"] == "PreToolUse" and every_tool(r["matcher"]) and r["on"]:
             r["time"] = "not run: every tool"
-        r["flags"] = flags
 finally:
     shutil.rmtree(scratch, ignore_errors=True)
 
@@ -518,7 +774,7 @@ for row in table:
     print("  ".join(str(c).ljust(widths[i]) for i, c in enumerate(row[:-1])) + "  " + str(row[-1]))
 print()
 slow = [r for r in rows if "SLOW" in r["flags"]]
-net = [r for r in rows if any(f.startswith("NETWORK") for f in r["flags"])]
+net = [r for r in rows if r["network"]]
 timed = [r for r in rows if r["time"].endswith("ms")]
 print("%d hooks. %d Bash guards timed with `%s` (middle of %d runs). %d over %d ms. %d name a network tool or a URL."
       % (len(rows), len(timed), SAMPLE, RUNS, len(slow), SLOW_MS, len(net)))
@@ -531,12 +787,31 @@ if any(r["time"] == "not run: network" for r in rows):
     print('TIME "not run: network": a Bash guard flagged NETWORK, or one in a plugin flagged NETWORK. This check never')
     print('  runs it, even with --run-project-hooks.')
 print('TIME "-": not a Bash guard, or its plugin is off. Never run by this check.')
-if plugin_flags:
-    print()
-    print("Plugins with hooks:")
-    for name, state, hits in plugin_flags:
-        print("  %s (%s)%s" % (name, state, ("  NETWORK: " + ", ".join(hits[:6])) if hits else ""))
-if net or any(h for _, _, h in plugin_flags):
-    print()
-    print("Check each NETWORK flag: does it send data off this Mac? Leave it on only if the person agrees.")
+for kind, title in (("quiet", "Plugins with no network flags"), ("local", "Local hooks"),
+                    ("review", "Check these plugins and apps")):
+    lines = []
+    for label, group in sorted(reviews.items()):
+        hits = group["hits"]
+        if kind != ("review" if hits else "local" if group["local"] else "quiet"):
+            continue
+        line = "  " + " ".join(redact(label).split())
+        if hits:
+            if group["hosts"]:
+                addresses = sorted(group["hosts"])
+                noun = "address" if len(addresses) == 1 else "addresses"
+                verb = "was" if len(addresses) == 1 else "were"
+                line += ("  NETWORK: Only this Mac's own %s (%s) %s found. Please confirm this hook may stay on."
+                         % (noun, ", ".join(addresses), verb))
+            else:
+                line += "  NETWORK: " + ", ".join(hits)
+            line += " (%d hook%s, %s)" % (group["count"], "" if group["count"] == 1 else "s",
+                                          group["digest"].hexdigest()[:16])
+        elif group["local"]:
+            line += "  stays on this Mac"
+        lines.append(line)
+    if lines:
+        print("\n" + title + ":")
+        print("\n".join(lines))
+        if kind == "review":
+            print("Check each NETWORK flag: does it send data off this Mac? Leave it on only if the person agrees.")
 PY
