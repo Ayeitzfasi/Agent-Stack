@@ -142,7 +142,7 @@ Before writing a function, component, hook, table, column, test helper, or a pat
 3. Reuse or extend what exists. If a new one is needed, say why in the pull request description.
 4. Write a pattern once. When the same regex, flag list, file check or loader block is needed in a second place, even in the same file, give it a name and use the name in both places.
 
-The duplicate-code check is `npm run dupcheck`: jscpd 5.4.3, pinned in each project's `package.json` and set up in `.jscpd.json` (decision 44). It compares the branch with `origin/main` and fails on copies the branch adds. It runs before every pull request, in a Stop hook when a worker finishes, and in CI. A copy that must stay is wrapped in `jscpd:ignore-start` and `jscpd:ignore-end` with the reason in a comment. A repo with no `dupcheck` script runs `npx jscpd@5.4.3 --no-tips --reporters ai .` instead. The `zeroe-agentic:reuse-reviewer` agent reports what gets through.
+The duplicate-code check is `npm run dupcheck`: jscpd 5.4.3, pinned in each project's `package.json` and set up in `.jscpd.json` (decision 44). It compares the branch with `origin/main` and fails on copies the branch adds. Run it before every pull request and check the CI result on the submitted head. Claude and legacy Codex also have a worker Stop hook. The skills-only Codex package has no end-of-turn warning. A copy that must stay is wrapped in `jscpd:ignore-start` and `jscpd:ignore-end` with the reason in a comment. A repo with no `dupcheck` script runs `npx jscpd@5.4.3 --no-tips --reporters ai .` instead. The `zeroe-agentic:reuse-reviewer` agent reports what gets through.
 
 ## Do not
 

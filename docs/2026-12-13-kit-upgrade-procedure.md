@@ -12,7 +12,7 @@ Upgrade one tool, check it, record it, and only then start on the next. Two upgr
 
 1. **Upgrade the one tool.** How depends on the tool (see below).
 2. **Refresh every open session.** After a kit update, run `/reload-plugins` in every open Claude Code session or restart each one. Until then each keeps its old plugin hooks. Restart if the reload does not apply or if startup instructions changed. For other tool updates, restart the sessions that use them. The coordinator follows the handoff skill's "coordinator restart" steps.
-3. **Check the installed hooks.** The current registrations are in `hooks/hooks.json`. For Codex [verify Stop](#verify-stop-after-a-change-or-warning) before resuming work. The guard fixture tests cover rollback code. A canary run is optional on request, using the Codex runner in [coordinate tools](../skills/coordinate/2026-12-12-coordinate-tools.md).
+3. **Check the installed hooks.** Claude and legacy Codex use `hooks/hooks.json`. For Codex [check the installed variant and a completed turn](#verify-stop-after-a-change-or-warning) before resuming work. The guard fixture tests cover rollback code. A canary run is optional on request, using the Codex runner in [coordinate tools](../skills/coordinate/2026-12-12-coordinate-tools.md).
 4. **Record the new version** in the decisions log (`docs/2026-12-06-decisions.md`), in the "Pinned versions" table: the tool, its version or commit, and the date. Through a pull request, like every change.
 
 If verification fails, pause, record the failure and investigate before considering an owner-approved rollback. Reinstalling can itself change the bundle.
@@ -30,11 +30,11 @@ If verification fails, pause, record the failure and investigate before consider
 
 ## When Codex refreshes the kit by itself
 
-At startup, Codex 0.178.0 can refresh the kit from the branch it follows. Even a guide edit on `main` can lead to **Hooks need review**. See [rehearsal finding 1](testing/2026-12-16-clean-install-rehearsal.md).
+At startup, Codex 0.178.0 can refresh the kit from the branch it follows. For the legacy package even a guide edit on `main` can lead to **Hooks need review**. See [rehearsal finding 1](testing/2026-12-16-clean-install-rehearsal.md).
 
 **Only the owner answers.** Read the full list. Choose **Trust all and continue** only if you trust every hook. Otherwise stop and ask the coordinator. Never choose **Continue without trusting** to get past the prompt. See [checklist step 10](guide/2026-12-16-second-mac-checklist.md#install-the-kit-and-review-access).
 
-Pause worker starts. A running session can retain earlier approval information and reject changed files when Stop runs. Finish sessions across accounts before updating. The installer and updater check for Codex processes, but cannot prevent another launch or detect every renamed runtime. Run the installer only for a missing kit. Preview updates from a separate reviewed checkout and skip a current install. Keep Git commands, tests, editors and generated files out of the installed cache.
+Pause worker starts. A running session can retain earlier approval information and reject changed files when Stop runs. Finish sessions across accounts before updating. The installer and updater check for Codex processes, but cannot prevent another launch or detect every renamed runtime. Run the installer only for a missing kit. Preview updates from a separate reviewed checkout and review any same-version repair. It replaces the entire kit cache. The preview reads files without launching Codex. The approved transaction checks inventory through Codex, whose listing can [initialize a legacy baseline](testing/2026-12-17-stop-hook-trust.md). Never use an install as a diagnostic. Keep Git commands, tests, editors and generated files out of the installed cache.
 
 While Codex follows `main`, the **coordinator** should group kit merges where possible. Never delay a safety fix.
 
@@ -43,10 +43,10 @@ While Codex follows `main`, the **coordinator** should group kit merges where po
 ## Verify Stop after a change or warning
 
 1. Keep hooks active. Check the intended account and folder. Each account can have separate approvals for a shared installation. If Codex reports untrusted or modified hooks, verify the source and explain the change before the owner reviews it in a fresh terminal. Pause on unexpected changes. Never copy approvals between accounts or edit trust records.
-2. With updates paused, use one ordinary, harmless turn in the **affected Home**, such as asking for a short reply without tools. Verify that the turn finished and that the Zeroe **Stop** hook completed successfully on that same turn. A prompt, silent log or four trusted hooks at startup cannot prove this. If the client cannot show the result, mark it **unverified** and request the matching event from runtime support.
+2. Check the source and installed variant. With updates paused, verify an ordinary completed turn in the **affected Home**. For the [skills-only package](testing/2026-12-17-codex-package.md#owner-validation-and-rollback), require working skills, no Zeroe handlers or runs, no review errors and successful expected host hooks. Check a fresh chat and a cold resume independently. For a verified legacy package require all four trusted registrations and a successful Zeroe **Stop** on that turn. A prompt, silence or listing alone leaves execution **unverified**. Keep work paused on missing evidence or an unknown variant.
 3. If Stop still fails with trusted hooks, stop repeating approvals, reinstalls, chat resets and restarts. Keep work paused. Compare the account, folder, plugin root and listing before and after the turn locally. A changed bundle needs investigation. Stable listings with a failure need runtime support. Report only tool versions, whether those checks matched and the failure category. Keep paths, IDs, hashes, settings, messages and logs private.
 
-For support with existing event metadata, the updater offers an [offline evidence check and reproduction](testing/2026-12-17-stop-hook-trust.md). It runs no Codex commands. A version preview alone cannot diagnose Stop.
+For legacy packages with existing event metadata, the updater offers an [offline evidence check and reproduction](testing/2026-12-17-stop-hook-trust.md). It runs no Codex commands. A version preview alone cannot diagnose Stop.
 
 ## How the coordinator learns the kit is behind
 
