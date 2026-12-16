@@ -30,7 +30,7 @@ A value out of range, or any other setting, is refused (exit 2) and nothing chan
 | `stop` | stop it (below) |
 | `paused` | nothing: it waits at a usage limit; step a and `2026-12-12-coordinate-usage-limits.md` handle it, never this check |
 | `held` | nothing here: it is held on a prompt, handled in step h's parts 1 and 2 |
-| `leave` | nothing here: a Codex worker (no Orca screen or mail; `2026-12-12-coordinate-codex.md`), or one Orca reports exited or lost (step f's `no-worker`) |
+| `leave` | nothing here: a sandboxed Codex worker (no Orca screen or mail; `2026-12-12-coordinate-codex.md`), or one Orca reports exited or lost (step f's `no-worker`) |
 
 `tokens` is `null`, with `tokens_why`, when no session log for its workspace could be found. Then only the time and idle caps apply to it; log the line.
 
@@ -67,7 +67,7 @@ If a follow-up dispatch does appear (a send before this rule, or a person's), re
 
 - A worker paused at a usage limit: its screen ends at the limit message (the watcher's one `LIMIT` pattern, read from its file), or its `waiting_reset` has not passed by 15 minutes. "Resume workers in place after a usage limit" waits for it, types `continue` after the reset up to three times, then raises one blocking item.
 - A worker held on a prompt (Orca's `agentWait`): step h answers it.
-- A Codex worker: it has no Orca screen or mail. The caps do not reach it yet; see the open item in session 44's close-out.
+- Sandboxed Codex has no Orca mail. For a linked Home worker, check time and progress through worker-show and worker-read with source auto. Never infer exit or permission from missing output. Report unavailable token counts.
 
 ## Limits
 

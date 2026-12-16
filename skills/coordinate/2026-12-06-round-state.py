@@ -4,7 +4,8 @@
 Run it with python3 -I. Everything it writes is under
     ${ZEROE_AGENTIC_DIR:-~/.zeroe-agentic}/coordinator/<run id>/
 plus a shared chat registration lock, except delete-branch on GitHub and release-pr (proposal text and needs-you).
-It never changes the live Orca run: the only Orca commands it runs are `orca orchestration run-current`, `orca orchestration inbox`,
+Home commands can bind the agreed run, launch a linked worker and merge a checked head.
+Other commands use `orca orchestration run-current`, `orca orchestration inbox`,
 `orca orchestration worker-list` (open-items) and, in precheck through the usage script,
 `orca account list --json`, which all read. The GitHub commands it runs are `gh pr view`, `gh pr list` (open-items), `gh pr checks`, `gh run list`,
 `gh run view --log-failed` and `gh api` GETs, which read, except release-pr's POST or body PATCH and delete-branch's one `gh api -X DELETE repos/<repo>/git/refs/heads/<branch>`.
@@ -33,8 +34,10 @@ Commands (each prints JSON or one plain line, and says what went wrong on stderr
                                         line (more than one is warned about); exit 1 when none does
   show <run>                            print state.json
   get <run> <key>                       print one value (dotted path, e.g. settings.max_workers)
-  lock <run> --holder TEXT              take the round lock; prints {"token", "round_log"}
+  lock <run> --holder TEXT [--home]     take the round lock; prints {"token", "round_log"}
                                         exit 3 when another round holds it, 2 when state is missing
+  home-bind, home-start, home-record, home-merge
+                                        Home chat only. See 2026-12-17-home-chat.md for the steps.
   heartbeat <run> --token TOKEN         say the round holding the lock is still working, so a long
                                         round does not lose it; exit 3 when the lock is not this
                                         round's any more (stop the round)
@@ -208,6 +211,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 
+sys.dont_write_bytecode = True
 HOME = Path(os.path.expanduser("~"))
 BASE = Path(os.environ.get("ZEROE_AGENTIC_DIR") or HOME / ".zeroe-agentic")
 COORD = BASE / "coordinator"
@@ -290,7 +294,7 @@ def stamp(t=None):
 
 
 def run_dir(run):
-    if not RUN_ID_RE.match(run or ""):
+    if run in (".", "..") or not RUN_ID_RE.fullmatch(run or ""):
         die("Not a run id: %r" % run, 2)
     return COORD / run
 
@@ -363,7 +367,8 @@ def holds_files(st, w):
     if status in BUILDING_WORKER:
         return True
     if status in ("done", "idle") and w.get("pr"):
-        if (st.get("prs", {}).get(w["pr"]) or {}).get("status") not in SETTLED_PR:
+        settled = {"merged", "closed"} if st.get("home") else SETTLED_PR
+        if (st.get("prs", {}).get(w["pr"]) or {}).get("status") not in settled:
             return True
     elif status == "done":
         return True
@@ -378,7 +383,7 @@ is_live = holds_files
 
 
 def tool(args, timeout=60, cwd=None):
-    """Run a command. Writes are limited to delete-branch and release-pr.
+    """Run a command. Home mutations go through the Home handler.
     Returns (exit code, stdout, stderr)."""
     try:
         p = subprocess.run(args, capture_output=True, text=True, timeout=timeout, cwd=cwd)
@@ -608,8 +613,21 @@ def matches_origin(path, repo):
     return match and match.group(1).lower() == repo.lower()
 
 
-def check_binding(run):
-    """Ask Orca in this session. A lock token alone survives a handover."""
+def home():
+    return load_module("home_chat", Path(__file__).with_name("2026-12-17-home-chat.py"))
+
+
+def check_binding(run, st=None):
+    if st and (st.get("home") or (st.get("lock") or {}).get("home")):
+        try:
+            if st["run_id"] != run:
+                die("Run id mismatch.", 3)
+            home().verify(sys.modules[__name__], st)
+        except (ValueError, TypeError, KeyError, AttributeError, OSError):
+            die("Home binding unconfirmed.", 3)
+        return
+
+    # A lock token alone survives a handover.
     rc, out, _ = tool(["orca", "orchestration", "run-current", "--environment", "local", "--json"])
     try:
         reply = json.loads(out)
@@ -662,6 +680,8 @@ def cmd_set_repo(a):
             % (repo_path, a.repo), 2)
     with Locked(a.run):
         st = load(a.run)
+        if st.get("home") or st.get("pending_bind"):
+            die("A Home run cannot change repo or checkout.", 3)
         if st.get("project_chat") and st["repo"].lower() != a.repo.lower():
             die("This run has a project chat. Give the other project its own run.", 3)
         blockers = []
@@ -797,6 +817,12 @@ def cmd_lock(a):
     with Locked(a.run):
         st = load(a.run)
         held = st.get("lock")
+        if (st.get("home") or st.get("pending_bind") or (held or {}).get("home")) and not a.home:
+            die("This run belongs to Home. Stop the terminal round.", 3)
+        if a.home and held is not None:
+            die("Home never takes over a held or stale lock. Verify the holder.", 3)
+        if a.home and st.get("home"):
+            check_binding(a.run, st)
         took_stale = None
         if held:
             if not lock_is_stale(held, st["settings"]):
@@ -808,6 +834,8 @@ def cmd_lock(a):
         log = run_dir(a.run) / "rounds" / ("%s.md" % t.strftime("%Y-%m-%dT%H-%M-%SZ"))
         token = secrets.token_hex(8)
         st["lock"] = {"holder": a.holder, "since": stamp(t), "token": token, "round_log": str(log)}
+        if a.home:
+            st["lock"]["home"] = True
         save(a.run, st)
         gap = log_gap(a.run, row)
     out = {"token": token, "round_log": str(log)}
@@ -825,8 +853,8 @@ def cmd_heartbeat(a):
         if not held or held.get("token") != a.token:
             die("This round no longer holds the lock (now %s). Stop the round: another round may be "
                 "running." % (held.get("holder") if held else "free"), 3)
-        if st.get("project_chat"):
-            check_binding(a.run)
+        if st.get("project_chat") or st.get("home") or (st.get("lock") or {}).get("home"):
+            check_binding(a.run, st)
         t = now()
         row = gap_row(st, held, t, "heartbeat")
         held["beat"] = stamp(t)
@@ -844,6 +872,8 @@ def cmd_unlock(a):
         if not held:
             print("No lock was held.")
             return
+        if held.get("home") and lock_is_stale(held, st["settings"]):
+            die("Stale Home lock. Verify ownership before recovery.", 3)
         if held.get("token") != a.token:
             die("The lock belongs to another round (%s); left it alone." % held.get("holder"), 3)
         t = now()
@@ -931,10 +961,10 @@ def cmd_messages(a):
 def cmd_cursor(a):
     with Locked(a.run):
         st = load(a.run)
-        if st.get("project_chat"):
+        if st.get("project_chat") or st.get("home") or (st.get("lock") or {}).get("home"):
             if not a.token or (st.get("lock") or {}).get("token") != a.token:
                 die("Only the current round can advance the project cursor.", 3)
-            check_binding(a.run)
+            check_binding(a.run, st)
         cur = int(st.get("cursor") or 0)
         if a.to < cur:
             die("The cursor is at %d; it never moves back (asked for %d)." % (cur, a.to), 1)
@@ -1306,6 +1336,7 @@ def mac_load():
             except (OSError, ValueError, AttributeError):
                 continue
             n = sum(1 for w in workers if counts_against_cap(st, w))
+            n += int(bool(st.get("pending_start")))
             if n:
                 per_run[sp.parent.name] = n
     reviews = sum(review_running(lock) for lock in BASE.glob("review-*-*.lock"))
@@ -1409,7 +1440,7 @@ def foreign_spec(st, d, name, body):
     return None
 
 
-def cmd_ready(a):
+def ready(a):
     st = load(a.run)
     d = run_dir(a.run)
     s = st["settings"]
@@ -1470,6 +1501,10 @@ def cmd_ready(a):
                 skipped.append({"file": str(q), "reason": "no github_user in settings to name the branch"})
                 continue
             branch = "%s/%s" % (user, slug(meta.get("name") or title))
+        if st.get("home") and (any(w.get("branch") == branch for w in holding)
+                               or any(t["branch"] == branch for t in start)):
+            skipped.append({"file": str(q), "reason": "branch already held"})
+            continue
         name = meta.get("name") or slug(branch.split("/")[-1])
         if mac_slots is not None and len(start) >= mac_slots:
             skipped.append({"file": str(q), "reason": mac_line if not mac_slots else
@@ -1489,9 +1524,13 @@ def cmd_ready(a):
                       "worker_spec_file": str(worker_spec), "rules_from": rules_from})
         for f in meta["files"]:
             taken[f] = branch
-    emit({"running": running, "running_in_state": len(building), "running_in_orca": a.live or 0,
+    return {"running": running, "running_in_state": len(building), "running_in_orca": a.live or 0,
           "holding_files": len(holding),
-          "slots": slots, "mac_slots": mac_slots, "mac": mac_line, "start": start, "skipped": skipped})
+          "slots": slots, "mac_slots": mac_slots, "mac": mac_line, "start": start, "skipped": skipped}
+
+
+def cmd_ready(a):
+    emit(ready(a))
 
 
 TASK_STEM = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
@@ -1903,45 +1942,61 @@ def hand_start_spec(d, given):
 def cmd_record_worker(a):
     with Locked(a.run):
         st = load(a.run)
-        if a.pr:
-            need_pr_url(st, a.pr)
-        d = run_dir(a.run)
-        files, spec = [], None
-        if a.queue_file and a.spec_file:
-            die("give --queue-file or --spec-file, not both: a queued task's spec file comes "
-                "from the queue", 2)
-        if a.spec_file:
-            spec = hand_start_spec(d, a.spec_file)
-        elif a.queue_file:
-            q = Path(a.queue_file)
-            if q.parent != d / "queue" or not q.is_file():
-                die("--queue-file must be a file in %s" % (d / "queue"), 2)
-            # KIT-475: the spec run-checks and review-pr.sh read is the one ready wrote. Without it
-            # the worker is still recorded (a started worker must be on record), but said loudly.
-            prepared = d / "specs" / q.name
-            if prepared.is_symlink() or not prepared.is_file():
-                print("round-state record-worker: %s has no spec at %s (ready did not prepare it), so "
-                      "run-checks and review-pr.sh will not find the task's checks; copy the queue "
-                      "file's spec there, or the review says BLOCKED" % (q, prepared), file=sys.stderr)
-            meta, _ = parse_spec(q)
-            files = meta["files"]
-            moved = d / "queue" / "started" / q.name
-            os.replace(q, moved)
-            spec = str(d / "specs" / q.name)
-        elif a.parent and a.parent in st["workers"]:
-            files = st["workers"][a.parent].get("files", [])
-            spec = st["workers"][a.parent].get("spec_file")
-        st["workers"][a.dispatch] = {
-            "task_id": a.task, "branch": a.branch, "worktree": a.worktree, "files": files,
-            "spec_file": spec, "status": "running", "pr": a.pr, "parent": a.parent,
-            "agent": a.agent, "started_at": stamp(),
-        }
-        if a.pr:
-            pr = st["prs"].setdefault(a.pr, {"branch": a.branch, "dispatches": [], "fix_rounds": 0})
-            if a.dispatch not in pr["dispatches"]:
-                pr["dispatches"].append(a.dispatch)
-        save(a.run, st)
+        if st.get("home"):
+            check_binding(a.run, st)
+            helper = home()
+            helper.check_lock(sys.modules[__name__], st, a.token)
+            if not a.item or a.dispatch in st["workers"] or st.get("pending_start"):
+                die("Verify the linked item and pending launch before recording.", 3)
+            helper.linked_item(sys.modules[__name__], st, a.item)
+        record_worker(a, st)
     print("Recorded worker %s on %s." % (a.dispatch, a.branch))
+
+
+def record_worker(a, st):
+    if a.pr:
+        need_pr_url(st, a.pr)
+    d = run_dir(a.run)
+    files, spec = [], None
+    if a.queue_file and a.spec_file:
+        die("give --queue-file or --spec-file, not both: a queued task's spec file comes "
+            "from the queue", 2)
+    if a.spec_file:
+        spec = hand_start_spec(d, a.spec_file)
+    elif a.queue_file:
+        q = Path(a.queue_file)
+        if q.parent != d / "queue" or not q.is_file():
+            die("--queue-file must be a file in %s" % (d / "queue"), 2)
+        # KIT-475: the spec run-checks and review-pr.sh read is the one ready wrote. Without it
+        # the worker is still recorded (a started worker must be on record), but said loudly.
+        prepared = d / "specs" / q.name
+        if prepared.is_symlink() or not prepared.is_file():
+            print("round-state record-worker: %s has no spec at %s (ready did not prepare it), so "
+                  "run-checks and review-pr.sh will not find the task's checks; copy the queue "
+                  "file's spec there, or the review says BLOCKED" % (q, prepared), file=sys.stderr)
+        meta, _ = parse_spec(q)
+        files = meta["files"]
+        moved = d / "queue" / "started" / q.name
+        os.replace(q, moved)
+        spec = str(d / "specs" / q.name)
+    elif a.parent and a.parent in st["workers"]:
+        files = st["workers"][a.parent].get("files", [])
+        spec = st["workers"][a.parent].get("spec_file")
+    st["workers"][a.dispatch] = {
+        "task_id": a.task, "branch": a.branch, "worktree": a.worktree, "files": files,
+        "spec_file": spec, "status": "running", "pr": a.pr, "parent": a.parent,
+        "agent": a.agent, "started_at": stamp(),
+    }
+    if a.item and st.get("home"):
+        st["workers"][a.dispatch]["item"] = a.item
+        if getattr(a, "account", None):
+            st["workers"][a.dispatch]["account"] = a.account
+    if a.pr:
+        pr = st["prs"].setdefault(a.pr, {"branch": a.branch, "dispatches": [], "fix_rounds": 0})
+        if a.dispatch not in pr["dispatches"]:
+            pr["dispatches"].append(a.dispatch)
+    save(a.run, st)
+
 
 
 def cmd_set_worker(a):
@@ -1993,7 +2048,7 @@ def cmd_set_pr(a):
         if kv.get("reviewed") == "":
             kv.pop("reviewed")
             pr.pop("reviewed", None)
-        if kv.get("status") == "merged" and pr.get("status") != "merged" and pr_url_ok(st["repo"], a.url):
+        if not st.get("home") and kv.get("status") == "merged" and pr.get("status") != "merged" and pr_url_ok(st["repo"], a.url):
             st["release_pending"] = a.url
         pr.update(kv)
         # A review that ran (or a new head to review) starts the count of failed reviews again.
@@ -2630,6 +2685,8 @@ def main_status(st):
 
 def cmd_release_pr(a):
     st = load(a.run)
+    if st.get("home"):
+        die("Home leaves releases to the owner.", 3)
     repo = st["repo"]
     checks, err = main_status(st)
     if err:
@@ -3052,7 +3109,7 @@ def cmd_precheck(a):
         sys.exit(2)
     st = load(a.run)
     held = st.get("lock")
-    if held and not lock_is_stale(held, st["settings"]):
+    if held and (held.get("home") or not lock_is_stale(held, st["settings"])):
         print("A round is running (%s, since %s); skip this one." % (held.get("holder"), held.get("since")),
               file=sys.stderr)
         sys.exit(3)
@@ -3110,7 +3167,7 @@ def cmd_precheck(a):
         print("Could not read main's checks, so they give no reason: %s" % err, file=sys.stderr)
     elif ms["main"] == "red" and not main_red_held:
         reasons.append("main is red (%s at %s) and merges are not frozen by main-red" % (ms["url"], ms["sha"][:7]))
-    elif ms["main"] == "green" and st.get("release_pending"):
+    elif ms["main"] == "green" and not st.get("home") and st.get("release_pending"):
         reasons.append("main is green with a release comparison pending")
     elif ms["main"] == "green" and main_red_held:
         reasons.append("main is green again (%s at %s); lift the main-red freeze" % (ms["url"], ms["sha"][:7]))
@@ -3225,7 +3282,11 @@ def main():
     p = sub.add_parser("lock")
     p.add_argument("run")
     p.add_argument("--holder", required=True)
+    p.add_argument("--home", action="store_true")
     p.set_defaults(fn=cmd_lock)
+
+    if len(sys.argv) > 1 and (sys.argv[1].startswith("home-") or sys.argv[1] in ("-h", "--help")):
+        home().commands(sub, sys.modules[__name__])
 
     p = sub.add_parser("unlock")
     p.add_argument("run")
@@ -3298,6 +3359,8 @@ def main():
     p.add_argument("--pr")
     p.add_argument("--parent")
     p.add_argument("--agent", choices=["claude", "codex"], required=True)
+    p.add_argument("--item", type=int)
+    p.add_argument("--token")
     p.set_defaults(fn=cmd_record_worker)
 
     p = sub.add_parser("set-worker")

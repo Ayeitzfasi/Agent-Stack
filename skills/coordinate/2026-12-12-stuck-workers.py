@@ -17,8 +17,8 @@ stopped without reporting gets one carry-on (`asked --reason continue`), and a s
 
 Never stuck: a worker at a usage limit (its screen shows the limit message, or its recorded
 waiting_reset has not passed plus 15 minutes): "Resume workers in place after a usage limit" waits
-for it. A worker held on a prompt (Orca's agentWait): step h answers it. A Codex worker: it has no
-Orca screen or mail. A worker Orca reports as exited or lost: step f's no-worker list.
+for it. A worker held on a prompt (Orca's agentWait): step h answers it. A sandboxed Codex worker has no
+Orca screen or mail. Home workers use worker-read with automatic source selection. A worker Orca reports as exited or lost: step f's no-worker list.
 
   stuck-workers.py check <run> [--projects DIR]... [--now T]
       One JSON object: the run's caps and one row per running worker, with its age, tokens, idle
@@ -136,9 +136,16 @@ def orca_json(args):
     return res if isinstance(res, dict) else None
 
 
-def screen_of(d):
+def screen_of(d, chat=False):
     """The worker's screen as clean lines, or None when it could not be read."""
-    res = orca_json(["worker-read", "--dispatch", d, "--source", "terminal", "--json"])
+    source = "auto" if chat else "terminal"
+    res = orca_json(["worker-read", "--dispatch", d, "--source", source, "--json"])
+    if res and isinstance(res.get("transcript"), dict):
+        messages = res["transcript"].get("messages")
+        if not isinstance(messages, list):
+            return None
+        return [b["text"] for m in messages if isinstance(m, dict) and m.get("role") == "assistant"
+                for b in (m.get("blocks") or []) if isinstance(b, dict) and isinstance(b.get("text"), str)] or None
     term = res.get("terminal") if res else None
     tail = term.get("tail") if isinstance(term, dict) else None
     if not isinstance(tail, list):
@@ -158,6 +165,8 @@ def show_of(d):
     obs = res.get("observation") if isinstance(res.get("observation"), dict) else {}
     if disp.get("status") in RS.SETTLED_DISPATCH or obs.get("status") in ("exited", "lost"):
         return False, False, "Orca says %s" % (obs.get("status") or disp.get("status"))
+    if obs.get("status") in ("unverifiable", "unknown") or obs.get("exactWorker") is False:
+        return None, False, "unverified liveness"
     return True, bool(obs.get("agentWait")), ""
 
 
@@ -309,7 +318,7 @@ def write_marks(run, marks):
 
 def seen_now(w, d):
     """What a check sees of one worker: (screen lines, fingerprint)."""
-    lines = screen_of(d)
+    lines = screen_of(d, chat=bool(w.get("item")))
     return lines, fingerprint(lines, git_mark(w.get("worktree") or "") if w.get("worktree") else None)
 
 
@@ -332,7 +341,7 @@ def check(run, now=None, dirs=None):
         row = {"dispatch": d, "task_id": w.get("task_id"), "branch": w.get("branch"),
                "worktree": w.get("worktree"), "started_at": w.get("started_at")}
         rows.append(row)
-        if w.get("agent") == "codex":
+        if w.get("agent") == "codex" and not w.get("item"):
             row.update(action="leave", why="a Codex worker: no Orca screen or mail (2026-12-12-coordinate-codex.md)")
             continue
         m = dict(marks.get(d) or {})
@@ -344,15 +353,22 @@ def check(run, now=None, dirs=None):
         age_h = minutes(now - started) / 60.0 if started else None
         row["age_hours"] = round(age_h, 2) if age_h is not None else None
         tokens, twhy = (worker_tokens(w["worktree"], started, log_dirs)
-                        if started and w.get("worktree") else (None, "no start time or workspace recorded"))
+                        if started and w.get("worktree") and w.get("agent") != "codex"
+                        else (None, "no matching session log"))
         row["tokens"] = tokens
         if twhy:
             row["tokens_why"] = twhy
         live, held, swhy = show_of(d)
+        if w.get("item") and live is None:
+            row.update(action="leave", why="unverified worker, inspect worker-show")
+            continue
         if live is False:
             row.update(action="leave", why="not live (%s): step f's no-worker list handles it" % swhy)
             continue
         lines, fp = seen_now(w, d)
+        if w.get("item") and lines is None:
+            row.update(action="leave", why="worker output unavailable, inspect worker-show")
+            continue
         if fp is not None and fp != m.get("fp"):
             m["fp"], m["changed_at"] = fp, RS.stamp(now)
         m.setdefault("changed_at", RS.stamp(now))
