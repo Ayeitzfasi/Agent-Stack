@@ -8,7 +8,7 @@ Upgrade one tool, check it, record it, and only then start on the next. Two upgr
 
 ## The steps for each tool
 
-**For the Codex kit**, finish or close all Codex sessions across Orca accounts first. They share the plugin files and an update can lock out open sessions. Afterwards open one new session. If hooks changed, read them and choose **Trust all and continue** only if you trust every hook.
+**Before a manual Codex kit update**, finish or close all Codex sessions across Orca accounts. They share plugin files and a manual update can lock out open sessions. Afterwards open one new session for the [owner’s hook review](#when-codex-refreshes-the-kit-by-itself).
 
 1. **Upgrade the one tool.** How depends on the tool (see below).
 2. **Refresh every open session.** After a kit update, run `/reload-plugins` in every open Claude Code session or restart each one. Until then each keeps its old plugin hooks. Restart if the reload does not apply or if startup instructions changed. For other tool updates, restart the sessions that use them. The coordinator follows the handoff skill's "coordinator restart" steps.
@@ -28,7 +28,17 @@ If verification fails, go back to the old version, record what failed as an open
 | **gstack** | `/gstack-upgrade` to the chosen version, then `./setup --pack` with the same packs and `--include` as before (decision 4). gstack is pinned (decision 3) and never forked. | The coordinator, once the owner agrees to the new version |
 | **Ledger** | The Zeroe edition comes inside the kit, so it upgrades with the kit. Project Ledger, the upstream plugin, stays on the owner's main account for their own work (decision 80). | The kit's row for the Zeroe edition; the owner for Project Ledger |
 
-**Releasing to `prod` is the owner's.** Once the kit has a `prod` branch, Macs install the kit from `prod`, and a change reaches them only when the owner merges `main` into `prod`. No agent does that.
+## When Codex refreshes the kit by itself
+
+At startup, Codex 0.178.0 checks the GitHub branch it follows and refreshes the kit if it changed. On `main`, expect **Hooks need review** in the first session after each kit merge. See [rehearsal finding 1](testing/2026-12-16-clean-install-rehearsal.md).
+
+**Only the owner answers.** Read the full list. Choose **Trust all and continue** only if you trust every hook. Otherwise stop and ask the coordinator. Never choose **Continue without trusting** to get past the prompt. See [checklist step 10](guide/2026-12-16-second-mac-checklist.md#install-the-kit-and-review-access).
+
+The coordinator cannot start a new Codex worker until the owner approves. A session already running keeps working with the hooks it loaded.
+
+While Codex follows `main`, the **coordinator** should group kit merges where possible. Never delay a safety fix.
+
+**Only the owner merges `main` into `prod`.** After the first release, the owner can approve the switch to `prod` in `setup-mac update`. This limits kit refreshes and repeat reviews to the owner’s releases.
 
 ## How the coordinator learns the kit is behind
 
