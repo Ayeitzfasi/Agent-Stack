@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-17 · **Brief:** [`BRIEF-session-238-stop-runtime-proof.md`](./BRIEF-session-238-stop-runtime-proof.md) · **Branch:** `session-238-kit679-stop-runtime-proof`
 **Disposition:** **DONE**, not merged yet. Offline investigation complete. The Home failure remains unattributed.
-**PR:** Pending
+**PR:** #17 — "test(coordinate): isolate Stop trust failures and verify the kit handler"
 **Effort:** Not measured because the worker has no active-time or token meter.
 
 ## What changed
