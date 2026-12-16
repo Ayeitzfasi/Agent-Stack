@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-16 · **Brief:** [BRIEF-session-230-explain-codex-refresh.md](./BRIEF-session-230-explain-codex-refresh.md) · **Branch:** `session-230-kit665-explain-codex-refresh`
 **Disposition:** **DONE**, not merged yet. The owner and coordinator instructions now cover startup refresh.
-**PR:** Pending
+**PR:** #8 — "Session 230: Explain Codex startup refresh and hook review"
 **Effort:** Not measured. No session time or token totals available.
 
 ## What changed
