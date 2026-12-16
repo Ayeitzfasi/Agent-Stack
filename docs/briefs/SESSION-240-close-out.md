@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-17 · **Brief:** [BRIEF-session-240-codex-skill-package.md](./BRIEF-session-240-codex-skill-package.md) · **Branch:** `session-240-kit681-codex-skill-package`
 **Disposition:** **DONE**, not merged yet. Offline scope only.
-**PR:** Pending
+**PR:** #21 — "fix(codex): verify skills-only installs and repair stale kit caches"
 **Effort:** Not measured. No session totals available.
 
 ## What changed
