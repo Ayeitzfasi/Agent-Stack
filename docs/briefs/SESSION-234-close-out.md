@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-17 · **Brief:** [BRIEF-session-234-project-bot-setup.md](./BRIEF-session-234-project-bot-setup.md) · **Branch:** `session-234-kit673-project-bot-setup`
 **Disposition:** **DONE**, not merged yet. KIT-673 passed isolated checks.
-**PR:** Pending
+**PR:** #12 — "Session 234: Let project bots set up Orca on request"
 **Effort:** Not measured. No session totals available.
 
 ## What changed
@@ -21,6 +21,7 @@
 - `bash skills/2026-12-12-test-skill-options.sh` went from `skill options: 102 passed, 0 failed` to `skill options: 106 passed, 0 failed`.
 - `python3 -I skills/coordinate/2026-12-12-share-scan.py scan --base origin/main --head HEAD` passed before and after. A second local check with a private name and account list piped to `--words /dev/stdin` also passed. All three ended with `share-scan: no secret and no personal detail in the lines origin/main...HEAD adds.`
 - `npx jscpd@5.4.3 --no-tips --reporters ai .` passed 1/1 offline from cache. No copies involved a new file. Last line `time: 134.858ms`.
+- Repeat duplicate check including the close-out passed 1/1 with no copies involving new files. Last line `time: 141.113ms`.
 - `git diff --check origin/main...HEAD` passed 1/1 silently.
 - **Not run** — live `/project-bot-setup` or `claude plugin eval . --case 'project-bot-setup-*' --runs 1 --ablation none --scaffold --allow-tools Write Edit --trust-plugin --no-publish`. The dispatch requires isolated fixtures and Codex only. There are no model cases for this skill.
 
