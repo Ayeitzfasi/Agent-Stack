@@ -43,7 +43,7 @@ Direct pushes to `main` are allowed. During setup the person creates both branch
 
 Use the supplied repo name, `gh api user --jq .login` for the default owner and the current project folder if empty. Ask only for missing choices such as a different organisation or whether this is client work. Show the private default in the creation confirmation. Use the profile's loop mode or `fast` unless requested otherwise (`thorough` keeps the full Ledger). Both use green CI and merge-check.
 
-Record the answer: the coordinator's `round-state.py init --mode <mode>` for the project's run, or `loop.mode` in the person's profile for every new run. Then check, read-only:
+For this run, set `MODE` and use the [full `round-state.py init` command in step 5](../../docs/2026-12-06-agentic-loop.md#set-up-the-project-run-and-chat). To set the default for every new run, use `loop.mode` in the person's profile. Then run these read-only checks.
 
 | Check | Command |
 |---|---|
@@ -102,7 +102,7 @@ From here the hook refuses `prod` only. Prefer pull requests into `main` because
    ```sh
    python3 -I "${KIT}/skills/adopt-repo/2026-12-12-repo-setup-check.py" check <new folder> --remote
    ```
-   Every piece should be present. If it plans a write (for example the `Design system:` line in a project with screens), follow `/adopt-repo`'s Step 3 for that write; a new repo is the person's own, so the yes they gave for the project covers it. If it shows the production hold, say so: the template deploys only from `prod`, so a hold here means something changed and needs a look.
+   Expect no missing pieces or planned writes. Starter files show `differs` because Ledger appended "Where are we?" to `README.md`. If it plans a write (for example the `Design system:` line in a project with screens), follow `/adopt-repo`'s Step 3 for that write. The person's approval for their new project covers it. Report any production hold and investigate it because the template deploys only from `prod`.
 3. Commit with explicit paths, push the `setup-ledger` branch and open the pull request with `gh pr create`. The coordinator merges it after green CI and merge-check.
 
 ### Step 7: the project's own run and chat
