@@ -1,6 +1,6 @@
 # Agent-Stack open work
 
-**Last reconciled** · Source through session 222. The import includes session 223. Confirm its three decisions at cutover before reserving new numbers.
+**Last reconciled** · The source was reconciled through session 222. Session 223 came with the import. Its three decisions are recorded below as OQ-831, OQ-832 and OQ-833.
 
 Archive ID floors, KIT-656, OQ-830, V-55, BUG-39
 
@@ -64,7 +64,23 @@ These follow-ups add no release gates.
 
 ## Decided by the project manager
 
-_No entries since import._
+**OQ-831 · Where should the wording of a request live?** (16 Dec 2026, archive session 223, new-oq-1)
+
+- Options were the project's private run folder or a per-project note in shared memory.
+- Save `request-<id>.md` in the private run folder. Orca announces shared edits to every chat, so a shared note would expose the request to other projects.
+- To undo, change the save and lookup instructions together to use another project-private store.
+
+**OQ-832 · What confirms that a worker started?** (16 Dec 2026, archive session 223, new-oq-2)
+
+- Options were a reply to the start allowance, a status message or the completion report.
+- Reply to the allowance once the dispatch is recorded or a hold is confirmed. A reply wakes the asker. Recording the dispatch first lets the capacity check count the new worker.
+- To undo, change coordinate steps b and g and the allocation instructions together.
+
+**OQ-833 · When should the run limit differ from three workers?** (16 Dec 2026, archive session 223, new-oq-3)
+
+- Options were to follow an explicit owner limit or lower the limit for memory pressure, or to raise it automatically from one reading.
+- Follow the owner's limit and lower it for memory pressure. All projects on the Mac share the free-memory floor, so one reading cannot justify a raise.
+- To undo, restore three workers through the existing procedure for an idle run's settings.
 
 ## Resolved (carried for the resolution trail)
 
