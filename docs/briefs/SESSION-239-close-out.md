@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-17 · **Brief:** [BRIEF-session-239-codex-package-proof.md](./BRIEF-session-239-codex-package-proof.md) · **Branch:** `session-239-kit680-codex-package-proof`
 **Disposition:** **DONE**, not merged yet. Offline research only.
-**PR:** Pending
+**PR:** #19 — "Prove hook-free Codex packaging without changing the shared kit"
 **Effort:** Not measured. No session totals available.
 
 ## What changed
