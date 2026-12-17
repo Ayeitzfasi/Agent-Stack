@@ -107,7 +107,7 @@ Commands. Each prints JSON on stdout; when it refuses, it also prints a one-line
         JSON: `home`, the inherited Orca account home (null if invalid), otherwise the workers'
         Codex home (decision 66, <state folder>/CODEX_WORKERS_HOME),
         and `binary`, the newest Orca Codex runtime's bin/codex under CODEX_RUNTIMES (null when
-        there is none). It makes nothing and runs nothing.
+        missing or unsafe, with a reason on stderr). It makes nothing and runs nothing.
 LIST is the task's file list, comma-separated, as its queue file's `files:` line gives it.
 
 Stale readings (KIT-25): a Claude window whose reading was taken (`updatedAt`, the window's or else the
@@ -151,7 +151,7 @@ Credits (decision 63, which revises decision 53 part 1):
 
 The coordinator's decisions for this part (decision 32, 8 Dec 2026):
   - The Codex control counts as proved only when <state folder>/codex-control.json is a file
-    whose JSON object has "proved": true. Part 2 writes it. The state folder is the run's folder,
+    with "proved": true and the selected Orca binary and version. Part 2 writes it. The state folder is the run's folder,
     ${ZEROE_AGENTIC_DIR:-~/.zeroe-agentic}/coordinator/<run id>/. Missing, unreadable, or no
     --run: not proved, so the legacy sandbox route is refused. The supervised Orca picker uses
     the selected local account. The coordinator verifies the managed rollout before dispatch.
@@ -557,7 +557,7 @@ def plan_json(p):
 
 
 def control_proved(run):
-    """(proved, why). Proved only when <state folder>/codex-control.json says "proved": true."""
+    """(proved, why). Require the proof for this Orca path and version without running a CLI."""
     if not run:
         return False, "no run given, so no Codex control can be read; not proved"
     if not RUN_ID_RE.match(run):
@@ -570,6 +570,12 @@ def control_proved(run):
     except (OSError, ValueError):
         return False, "the Codex control file could not be read; not proved"
     if isinstance(data, dict) and data.get("proved") is True:
+        paths = codex_paths()
+        if not paths["binary"]:
+            return False, CODEX_RUNTIME_REQUIRED
+        if (data.get("codex_binary") != paths["binary"]
+                or data.get("codex_version") != "codex-cli " + paths["version"]):
+            return False, "Codex control not proved for this Orca binary and version. Repeat the control checks."
         return True, "the Codex control is proved (%s)" % CONTROL_FILE
     return False, "the Codex control file does not say it is proved"
 
@@ -864,6 +870,12 @@ def orca_codex_home(explicit=None):
     return path, None
 
 
+CODEX_RUNTIME_REQUIRED = (
+    "No safe Orca Codex runtime. Install Codex in Orca Settings > Agents and repeat the control checks. "
+    "A terminal copy on PATH has no Orca account or sandbox proof."
+)
+
+
 def codex_paths(*, runtime_override=True):
     """{"home": the workers' Codex home, "binary": the newest Orca Codex runtime's bin/codex or
     None, "version": its folder name or None}. ZEROE_CODEX_RUNTIMES names another runtimes
@@ -880,6 +892,12 @@ def codex_paths(*, runtime_override=True):
                 best = (d.name, b)
     except OSError:
         pass
+    # These paths also enter shell commands. Never downgrade or search PATH on rejection.
+    if best:
+        binary = best[1]
+        if (not binary.is_absolute() or UNSAFE_PATH.search(str(binary)) or "!" in str(binary)
+                or any(p.is_symlink() for p in (runtimes, binary.parent.parent, binary.parent, binary))):
+            best = None
     account, _ = orca_codex_home() if not override else (None, None)
     if account:
         home = str(account)
@@ -2137,8 +2155,8 @@ def codex_start(name, workspace):
               file=sys.stderr)
         return None
     binary = codex_paths(runtime_override=False)["binary"]
-    if binary is None or UNSAFE_PATH.search(binary) or "!" in binary:
-        print("usage: start-terminal: the Orca Codex runtime is unavailable or its path is unsafe", file=sys.stderr)
+    if binary is None:
+        print("usage: start-terminal:", CODEX_RUNTIME_REQUIRED, file=sys.stderr)
         return None
     start = "'%s' --dangerously-bypass-approvals-and-sandbox" % binary
     try:
@@ -2595,7 +2613,10 @@ def main(argv=None):
     if a.cmd == "codex-secrets":
         return cmd_codex_secrets(a.workspace)
     if a.cmd == "codex-paths":
-        emit(codex_paths())
+        paths = codex_paths()
+        if not paths["binary"]:
+            print(CODEX_RUNTIME_REQUIRED, file=sys.stderr)
+        emit(paths)
         return 0
     try:
         reading = read_usage(a.from_file, a.run, allow_codex_only=a.cmd == "read" or (

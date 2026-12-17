@@ -101,7 +101,15 @@ rc() { cat "$TMP/rc"; }
 APP="src/app.ts, docs/guide.md (new)"
 RULES="skills/coordinate/SKILL.md, docs/guide.md"
 
-prove() { printf '{"proved": true, "how": "stand-in for the test"}\n' > "$RD/codex-control.json"; }
+export ZEROE_CODEX_RUNTIMES="$TMP/runtimes"
+PROOF_BIN="$ZEROE_CODEX_RUNTIMES/0.174.0/bin/codex"
+mkdir -p "${PROOF_BIN%/*}"
+printf '#!/bin/sh\nexit 1\n' > "$PROOF_BIN"
+chmod +x "$PROOF_BIN"
+prove() {
+  printf '{"proved":true,"codex_binary":"%s","codex_version":"codex-cli %s"}\n' \
+    "${1:-$PROOF_BIN}" "${2:-0.174.0}" > "$RD/codex-control.json"
+}
 unprove() { rm -f "$RD/codex-control.json"; }
 
 # ================================================================ read
@@ -262,6 +270,12 @@ check "extra usage that cannot be read: one needs-you item" is "$(field "$TMP/o.
 
 # ================================================================ the Codex control proved
 
+prove "$PROOF_BIN" 0.173.0
+start c86 worker "$APP" --run "$RUN"
+check "a proof for a different version cannot route a worker" is "$(act)" hold
+prove "$TMP/bin/codex"
+start c86 worker "$APP" --run "$RUN"
+check "the same version at a different path has no proof" is "$(act)" hold
 prove
 start c86 worker "$APP" --run "$RUN"
 check "control proved, 86%: an app-code task goes to Codex" sh -c "[ '$(act)' = start-codex ] && [ $(rc) = 0 ]"
@@ -615,13 +629,32 @@ cxu codex-report "$TMP/cx-report.txt" > /dev/null 2>&1; rc=$?
 check "codex-report: a report over the limit -> exit 1" is "$rc" 1
 
 # codex-paths: the home in one place, the newest runtime, and nothing made.
-for v in 0.9.0 0.174.0 0.20.1 junk; do mkdir -p "$TMP/runtimes/$v/bin"; printf '#!/bin/sh\n' > "$TMP/runtimes/$v/bin/codex"; chmod +x "$TMP/runtimes/$v/bin/codex"; done
+for v in 0.9.0 0.20.1 junk; do mkdir -p "$TMP/runtimes/$v/bin"; printf '#!/bin/sh\n' > "$TMP/runtimes/$v/bin/codex"; chmod +x "$TMP/runtimes/$v/bin/codex"; done
 mkdir -p "$TMP/runtimes/9.9.9/bin"   # newest number, but no codex in it
-ZEROE_CODEX_RUNTIMES="$TMP/runtimes" u codex-paths > "$TMP/cx-paths.json"
+printf '#!/bin/sh\ntouch "%s"\necho "codex-cli 9.9.9"\n' "$TMP/path-used" > "$TMP/bin/codex"
+chmod +x "$TMP/bin/codex"
+u codex-paths > "$TMP/cx-paths.json"
 check "codex-paths: picks the newest version with a codex binary" is "$(field "$TMP/cx-paths.json" binary)" "$TMP/runtimes/0.174.0/bin/codex"
 check "codex-paths: the workers' Codex home is under the state folder" is "$(field "$TMP/cx-paths.json" home)" "$ZEROE_AGENTIC_DIR/codex-workers-home"
-ZEROE_CODEX_RUNTIMES="$TMP/no-runtimes" u codex-paths > "$TMP/cx-paths.json"
-check "codex-paths: no runtime -> binary null" is "$(field "$TMP/cx-paths.json" binary)" null
+ZEROE_CODEX_RUNTIMES="$TMP/no-runtimes" u codex-paths > "$TMP/cx-paths.json" 2> "$TMP/e.txt"
+check "terminal only: the binary stays null" is "$(field "$TMP/cx-paths.json" binary)" null
+check "terminal only: explains the proof boundary" has "$TMP/e.txt" "terminal copy on PATH"
+prove
+ZEROE_CODEX_RUNTIMES="$TMP/no-runtimes" start c86 worker "$APP" --run "$RUN"
+check "terminal 9.9.9 cannot inherit Orca's proof" is "$(act)" hold
+unprove
+check "the terminal copy was never probed" test ! -e "$TMP/path-used"
+mkdir -p "$TMP/empty"
+ZEROE_CODEX_RUNTIMES="$TMP/no-runtimes" PATH="$TMP/empty" "$(command -v python3)" -I "$USAGE" codex-paths > "$TMP/cx-paths.json" 2> "$TMP/e.txt"
+check "neither copy: no binary" is "$(field "$TMP/cx-paths.json" binary)" null
+mkdir -p "$TMP/unsafe!/1.0/bin"
+cp "$PROOF_BIN" "$TMP/unsafe!/1.0/bin/codex"
+ZEROE_CODEX_RUNTIMES="$TMP/unsafe!" u codex-paths > "$TMP/cx-paths.json" 2> "$TMP/e.txt"
+check "unsafe Orca path cannot reach a launcher" is "$(field "$TMP/cx-paths.json" binary)" null
+ln -s "$TMP/bin/codex" "$TMP/runtimes/9.9.9/bin/codex"
+u codex-paths > "$TMP/cx-paths.json" 2> "$TMP/e.txt"
+check "a link to a terminal copy cannot impersonate an Orca release" is "$(field "$TMP/cx-paths.json" binary)" null
+unset ZEROE_CODEX_RUNTIMES
 check "codex-paths: the home is named in one place" is "$(grep -c 'codex-workers-home' "$USAGE")" 1
 check "codex-paths: made nothing" test ! -e "$ZEROE_AGENTIC_DIR/codex-workers-home"
 
@@ -1284,6 +1317,9 @@ COD_HOME="$TMP/codex-builder-home"
 COD_BIN="$COD_HOME/Library/Application Support/orca/agent-runtimes/codex/0.177.4/bin/codex"
 mkdir -p "${COD_BIN%/*}"
 touch "$COD_BIN"; chmod +x "$COD_BIN"
+HOME="$TMP/terminal-only" pu start-terminal --workspace "$WS" --title coordinator --coordinator --agent codex --bind run_test --note "$NOTE" > "$TMP/o.txt" 2> "$TMP/e.txt"; r=$?
+check "a terminal copy cannot restart the coordinator" is "$r $(cat "$TMP/o.txt")" "1 "
+check "restart explains why PATH is refused" has "$TMP/e.txt" "terminal copy on PATH"
 HOME="$COD_HOME" pu start-terminal --workspace "$WS/../ws-one/." --title coordinator --coordinator --agent codex --bind run_test --note "$NOTE" > "$TMP/o.txt" 2> "$TMP/e.txt"; r=$?
 check "KIT-648: the Codex coordinator command is printed with no terminal creation" sh -c "[ $r = 0 ] && [ ! -f '$TMP/terminal-create.args' ]"
 check "the Codex handover binds locally, starts Astra at medium, and uses the same prompt" is "$(cat "$TMP/o.txt")" "orca terminal create --worktree \"path:$WS\" --title coordinator --environment local --json --command \"orca orchestration run-use --id run_test --environment local && '$COD_BIN' --dangerously-bypass-approvals-and-sandbox -m gpt-6.3-astra -c model_reasoning_effort=medium $CPROMPT\""
