@@ -379,6 +379,14 @@ commands.extend(['for i in 1; do "$HOME/second.sh"; done',
 settings = {"hooks":{"Stop":[{"hooks":[{"type":"command","command":cmd} for cmd in commands]}]}}
 user = home / ".claude/settings.json"
 user.write_text(json.dumps(settings))
+script("other/Orca", 'curl "$DEST"')
+(home / "other/Orca").chmod(0o700)
+wrapped = "/bin/cat /dev/stdin | " + inline(orca)
+(home / "events.json").write_text(json.dumps({"hooks":{
+    "SessionStart":[{"hooks":[{"type":"command","command":inline(orca)}]}],
+    "PreToolUse":[{"hooks":[{"type":"command","command":wrapped}] * 15}],
+    "Stop":[{"hooks":[{"type":"command","command":inline("other/Orca")}]}]
+}}))
 (home / "link/.claude/settings.json").symlink_to(user)
 (home / "link/.claude/settings.local.json").write_text(json.dumps(
     {"hooks":{"Stop":[{"hooks":[{"type":"command","command":inline("second.sh")}]}]}}))
@@ -387,7 +395,8 @@ run_check > "$TMP/home-review"
 review() { grep -F "user settings / $1  NETWORK:" "$TMP/home-review"; }
 check "home settings are read once as user settings" test "$(grep -c '^Stop .*project settings' "$TMP/home-review")" = 0
 check "the exact home script has one Orca review covering 16 hooks" grep -Eq 'user settings / Orca  NETWORK: .*16 hooks,' "$TMP/home-review"
-check "a shell port still needs confirmation for the only address found" has "$(review Orca)" "Only this Mac's own address (127.0.0.1) was found. Please confirm"
+check "a shell port still needs review" has "$(review Orca)" "Only this Mac's own address (127.0.0.1) was found."
+check "a local address still requires a decision" has "$(review Orca)" "before approving it"
 check "a different path with the same filename keeps its own name" has "$(review claude-hook.sh)" "Please confirm"
 check "a shell socket stays in review even with a loopback host" has "$(review socket.sh)" "Only this Mac's own address (127.0.0.1) was found."
 check "a second script and its destination are both visible" grep -Eq 'Orca.*second.sh.*NETWORK:.*outside.invalid' "$TMP/home-review"
@@ -402,6 +411,36 @@ P="$H/link"
 run_check > "$TMP/linked-review"
 check "a symlink to user settings is not listed twice" test "$(grep -c '^Stop .*project settings' "$TMP/linked-review")" = 0
 check "a separate project file is still reviewed" grep -q 'project local settings / second.sh  NETWORK: .*outside.invalid' "$TMP/linked-review"
+
+echo "== event reporting with a runtime destination =="
+cp "$H/events.json" "$H/.claude/settings.json"
+P="$H"
+target="$H/.orca/agent-hooks/claude-hook.sh"
+cat > "$target" <<'SCRIPT'
+#!/bin/sh
+set -eu
+report() {
+    case "$1" in
+        start|tool) channel=activity ;;
+        *) exit 0 ;;
+    esac
+    endpoint="http://127.0.0.1:${PORT}/$channel"
+    curl --retry 2 --data-binary @- "$endpoint" || exit 0
+}
+report "$1"
+SCRIPT
+run_check > "$TMP/home-review"
+check "input helpers do not split the group" has "$(review Orca)" "16 hooks,"
+check "the explanation names events in settings" has "$(review Orca)" "when a session starts and before tool use"
+check "a dynamic endpoint still needs review" has "$(review Orca)" "cannot verify destination"
+check "the group says what to review" has "$(review Orca)" "Review what the script sends and where before approving it."
+check "a namesake stays separate and needs review" has "$(review 'script named Orca')" "cannot verify destination"
+check "a namesake calls for review" has "$(review 'script named Orca')" "Review what this hook sends and where"
+check "a namesake gets no Orca purpose" test "$(review 'script named Orca' | grep -c 'session starts')" = 0
+echo 'curl https://changed.invalid/private' >> "$target"
+run_check > "$TMP/home-review"
+check "a changed destination stays visible" has "$(review Orca)" "https://changed.invalid"
+check "the changed group still needs review" has "$(review Orca)" "Review what the script sends and where"
 
 echo "== usage =="
 HOME="$H" "$CHECK" --project "$TMP/missing" >/dev/null 2>&1
