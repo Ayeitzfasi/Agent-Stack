@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-18 · **Brief:** [`BRIEF-session-246-guard-tests-on-change.md`](./BRIEF-session-246-guard-tests-on-change.md) · **Branch:** `session-246-kit689-guard-tests-on-change`
 **Disposition:** **DONE**, not merged yet. It changes a workflow, so the owner merges it.
-**PR:** filled in after the pull request opens
+**PR:** #29 — "Session 246: Run the retired guard's tests only when the guard changes"
 **Effort:** not measured: this session cannot see its own usage totals.
 
 ## What changed
