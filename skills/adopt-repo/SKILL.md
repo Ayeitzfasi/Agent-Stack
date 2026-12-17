@@ -90,7 +90,7 @@ Check for a partial setup first. Reuse its verified branch and pull request. Onl
 | `set-hooks-path` | `git config core.hooksPath hooks`, in this checkout. Only when `main` and `prod` are both on GitHub; switched on first, the pre-push hook would refuse the owner's first `prod` push. |
 | `git-init-main` | `git init -b main`, only in a folder that is not a git repo yet. |
 
-For an approved rules refresh on an owner repo, reuse the setup branch and pull request or an existing refresh proposal. Change only the agreed, still-matching starter text. Follow the current template's green CI and merge-check rule with optional reviews. Recheck the diff and run the helper again. If the wording has diverged, leave it for the owner. Never fold this into an automatic copy or bootstrap.
+For an approved rules refresh on an owner repo, reuse the setup branch and pull request or an existing refresh proposal. Change only the agreed, still-matching starter text. Follow the current template's green CI and merge-check rule, with the building worker's own reviews before the pull request. Recheck the diff and run the helper again. If the wording has diverged, leave it for the owner. Never fold this into an automatic copy or bootstrap.
 
 The person's own steps (`person_steps`) stay theirs: pushing `main` or `prod`, agreeing the production split, choosing which branch is `main`. Give each as the exact command to run in their own terminal. Direct pushes to non-deploying `main` are allowed. Workers and coordinators may open or refresh one release pull request from `main` into `prod`. Only a person merges it. Agents never merge it, enable auto-merge, push to `prod` or deploy.
 

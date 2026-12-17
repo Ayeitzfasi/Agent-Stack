@@ -527,13 +527,19 @@ def mode_settings(mode):
     return dict({"loop_mode": mode}, **vals)
 
 
+def profile_choice(key, allowed, default):
+    """A profile setting that must be one of allowed: default when it names none, names another
+    value or cannot be read."""
+    try:
+        v = load_profile().load()["settings"].get(key)
+    except (Exception, SystemExit):
+        return default
+    return v if v in allowed else default
+
+
 def profile_loop_mode():
     """loop.mode from the person's profile, fast when it names none or cannot be read."""
-    try:
-        m = load_profile().load()["settings"].get("loop.mode")
-    except (Exception, SystemExit):
-        return DEFAULT_MODE
-    return m if m in MODES else DEFAULT_MODE
+    return profile_choice("loop.mode", MODES, DEFAULT_MODE)
 
 
 # The worker reviews switch (new-dec-1, the owner, 18 Dec 2026). One setting, settings.worker_reviews,
@@ -557,11 +563,7 @@ def worker_reviews_of(st):
 
 def profile_worker_reviews():
     """loop.workerReviews from the person's profile, on when it names none or cannot be read."""
-    try:
-        v = load_profile().load()["settings"].get("loop.workerReviews")
-    except (Exception, SystemExit):
-        return DEFAULT_REVIEWS
-    return v if v in REVIEW_SWITCH else DEFAULT_REVIEWS
+    return profile_choice("loop.workerReviews", REVIEW_SWITCH, DEFAULT_REVIEWS)
 
 
 def cmd_reviews(a):

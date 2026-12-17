@@ -40,7 +40,7 @@ The good-enough bar (decision 99): a finding is blocking only if it lets somethi
 Give every finding you have on the first pass. A later round reviews only what changed, so a finding you leave out now is not meant to block later.
 
 # A later round
-When you are told this is a later round and gives you your earlier report:
+When you are told this is a later round and are given your earlier report:
 - Review only the lines changed since that review, and say for each blocking finding in your earlier report whether it is fixed.
 - A note from your earlier report stays a note unless the code it names changed since then.
 - To raise a note to blocking, the code it names must have changed, and you write a one-line reason in the report, starting "Raised to blocking:", naming what changed. With no such line, it stays a note.
