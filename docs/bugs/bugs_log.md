@@ -27,5 +27,8 @@ Fixed in session 231 (KIT-666, PR #9, 55b54f7, 16 Dec 2026). Verification used f
 - **BUG-43** (session 231, new-bug-2). A prefix hid the jscpd version. Setup now reads and checks the exact version even with a prefix.
 - **BUG-44** (session 231, new-bug-3). Declining Find My Mac left setup waiting. Setup now records the owner’s dated choice until reset.
 - **BUG-45** (session 231, new-bug-4). Repeated local events and kit examples obscured hook decisions. The check separates local hooks, reads each settings file once and groups reviews by app or plugin.
-- **BUG-46** (session 231, new-bug-5). Closing Orca stopped the version preview. The preview now reports versions and explains when it skipped the bots.
+- **BUG-46** (session 231, new-bug-5). Closing Orca stopped the version preview. Session 231 restored version reporting. Session 236 removed the bot check from the updater (KIT-676).
 - **BUG-47** (session 231, new-bug-6). Setup missed public commit addresses. It now checks the effective Git author and warns the owner privately.
+
+- **BUG-48** (session 237, new-bug-1, KIT-678, PR #18, 9d750cf, 17 Dec 2026). Direct installation could refresh the shared cache during a Codex session. Setup now checks for running processes before installation and again under lock. Busy and late-start fixtures passed. A process can still start after the check.
+- **BUG-49** (session 242, KIT-683, PR #22, 05d42b8, 17 Dec 2026). A matching Git marketplace receipt could trigger needless repair or rollback. Setup and update now validate each generated receipt before excluding it from comparison. Offline tests still caught malformed receipts and changes to content or file modes.

@@ -1,6 +1,6 @@
 # Agent-Stack open work
 
-**Last reconciled** 17 December 2026 (reconciled session 236, merge d334d5b). Session 223 came with the import. Its decisions remain under OQ-831, OQ-832 and OQ-833.
+**Last reconciled** 17 December 2026 (reconciled session 242, merge 05d42b8). Session 223 came with the import. Its decisions remain under OQ-831, OQ-832 and OQ-833.
 
 Archive ID floors, KIT-656, OQ-830, V-55, BUG-39
 
@@ -12,8 +12,11 @@ KIT numbers identify work. P numbers are archived plan lines, G and C identify g
 
 [Decision 121](docs/2026-12-06-decisions.md) records the owner’s 16 December choice. One requested project bot manages work in its private Home through the existing `/coordinate` loop. The current manager stays responsible until an owner-requested handover is verified. Only a person releases.
 
-1. **KIT-674 · Review Codex hooks after kit updates** — Open. The owner chose to keep all hooks and review them personally in a fresh Codex terminal. Bot chat cannot show the approval prompt. On 17 December, read-only installer previews before and after opening a new terminal showed the installed kit change from `867dca11c4ca` to `4b14e7bdf355` with four hooks needing review. Recheck trust after updates. Neither prior approval nor changing chats guarantees it.
-2. **KIT-675 · After the release, use testing and feedback to plan the next build** — Live testing is pending. Add staging and user testing, assign an agent to bugs found there and use telemetry and user requests to draft the next product requirements document (PRD) for a person to approve.
+1. **KIT-674 · Prove a completed Codex turn after the kit change** — Open. On `main`, Codex gets skills only with no Zeroe hooks. Claude Code keeps all four. Sessions 235 and 240 added safeguards and packaging. The host that owns the chat has yet to prove a completed Codex turn. Require [complete evidence for one turn](docs/testing/2026-12-17-codex-turn.md) from that host. A fresh terminal, hook approval or the synthetic checks in session 241 cannot establish this.
+2. **KIT-678 · Check the legacy Stop failure in Home** — Open. Session 237 protected shared installation and added an offline check (PR #18, 9d750cf). For the legacy package, require a matched successful Stop on a completed turn in the affected Home. Preserve approvals and follow KIT-684.
+3. **KIT-684 · Identify the failing Stop source and prove recovery** (high, session 238, new-1) — When authorised evidence from the same server is available, compare discovery and execution for the affected turn. Identify the failing command and confirm its recovery. The isolated handler test cannot attribute the failure.
+4. **KIT-685 · Check the skills package on both Macs** (high, session 239, new-1) — The safeguards and integration have merged. With owner approval, start with the [updater](skills/setup-mac/2026-12-15-update-kit.py) in `--check` mode only. A healthy older kit should show a version change without repair. For separately approved trials, pause starts, check each account, fresh and loaded chats and a cold Home resume. Test skill access, unrelated hooks, Claude’s four hooks, written rules, recovery and both copy checks. Verify existing profiles and adopted projects separately.
+5. **KIT-675 · After the release, use testing and feedback to plan the next build** — Live testing is pending. Add staging and user testing, assign an agent to bugs found there and use telemetry and user requests to draft the next product requirements document (PRD) for a person to approve.
 
 **At the next owner-led project bot trial**, verify installed Home support, bot creation, read-only learning, approval before saving, requested setup and scheduled delivery. Exercise handover, a linked worker, a CI wake-up, merge checks and cleanup. Home checks the actual item states (`planned`, `in_progress`, `waiting`) and worker scope. Incomplete lists block progress. A completed repair stays in `fixing` until the coordinator verifies it and moves it to `waiting-checks`.
 
@@ -25,7 +28,7 @@ Keep the same Home for an idle run. Replacing it may leave the run unbound even 
 
 1. **Try repository creation and the first pushes** — Use `new-project` to create a repository. Have the owner make the first pushes of `main` and `prod`. Both steps remain untried after the [trials in existing repositories](docs/testing/2026-12-16-setup-skills-trial.md). (P1060, G109, KIT-47, KIT-151, KIT-57, KIT-72, KIT-613, KIT-614)
 2. **Resume the private project connection** — GitHub did not start checks on the existing project during setup on the second Mac. Only the owner can resolve the failed payment or spending limit. Once cleared, retry the checks and verify the connection.
-3. **KIT-667 · Check other Codex callers** (high, session 231, new-1) — Before starting workers without Orca’s runtime, check usage, control, trial merge, handoff and reviewer tools [listed in the close-out](docs/briefs/SESSION-231-close-out.md#open-items). Preserve sandbox and account checks.
+3. **KIT-667 · Check other Codex callers** (high, session 231, new-1) — Open, in progress. Before starting workers without Orca’s runtime, check usage, control, trial merge, handoff and reviewer tools [listed in the close-out](docs/briefs/SESSION-231-close-out.md#open-items). Preserve sandbox and account checks.
 4. **KIT-668 · Try setup from one message** (medium, session 231, new-2) — At the next owner-led setup, start with [the one message](docs/guide/2026-12-16-second-mac-checklist.md#the-one-message) in a real account. Time the setup, resume after restart and verify the prefixed jscpd version, grouped Orca hooks and version preview with Orca closed.
 5. **Finish checking the installed kit** — Verify rules, skills, Ledger paths, account trust and hook timing. Preview an update with Orca open and check that bot edits survive. Verify that a reply resumes work through a practice merge. Offer stale-rule repairs for approval. (KIT-635, KIT-652, KIT-656, KIT-71, G55, G87)
 6. **Remove the two test repositories when no longer needed** — The owner agreed to deletion once nothing depends on them. Verify the targets and retain the evidence first. Keep the archive. Any obsolete scratch folder needs separate consent (P673).
@@ -65,8 +68,7 @@ Start after release, no earlier than the week of 21 December 2026. Follow this o
 - **KIT-663 · Review three moderate audit findings in the starter’s development packages** (medium, session 226, new-3). Check these at the next starter refresh. Session 227 corrected the setup output and run instructions.
 - **KIT-664 · Correct the saved adoption plan** (session 227). In `evals/adopt-repo/own-claude-md-kept/scaffold.sh`, replace the old promise to leave the README alone and count the append.
 - **KIT-669 · Explain what declining Find My Mac means** (medium, session 231, new-3) — At the next revision of the [protection guide](docs/2026-12-13-mac-secrets-list.md) and [lost Mac runbook](docs/2026-12-13-lost-mac-runbook.md), explain that remote lock and erase are unavailable when the owner declines Find My.
-- **KIT-676 · Explain skipped bot checks during an update** (owner, 16 Dec 2026) — When a kit change is pending, `setup-mac update --check` says the bots were not checked even with Orca open. Explain why the preview skipped them and how to check them.
-- **KIT-677 · Describe Orca’s own hooks in plain language** (owner, 16 Dec 2026) — Revise the hook check so it explains what Orca’s hooks do and which actions the owner needs to review. Verify the wording on a real Mac.
+- **KIT-677 · Describe Orca’s own hooks in plain language** (owner, 16 Dec 2026) — Open, in progress. Revise the hook check so it explains what Orca’s hooks do and which actions the owner needs to review. Verify the wording on a real Mac.
 
 ### Later
 
@@ -300,6 +302,140 @@ These follow-ups add no release gates.
 - Check the terminal and require handover. The old Home cannot receive mail after replacement.
 - Withdraw the optional new-chat step if continuity cannot be verified.
 
+**OQ-865 · Where should agents read the core rules?** (17 Dec 2026, session 235, new-oq-1)
+
+- Copy the policy into `AGENTS.md` or require the full section in `CLAUDE.md`.
+- Use matching pointers to keep one project copy. Independently loaded bot and worker instructions still carry the full text.
+- To undo, restore the previous instruction files together.
+
+**OQ-866 · Should updates refresh marked bot profiles?** (17 Dec 2026, session 235, new-oq-2)
+
+- Compare profile contents before refreshing or keep the installer from session 236.
+- Keep the installer and its tests. Leaving profiles alone protects local edits and preserves runtime checks.
+- To undo, reintroduce refresh only through a separately approved change.
+
+**OQ-867 · How should recovery handle interrupted work?** (17 Dec 2026, session 235, new-oq-3)
+
+- Resume automatically or list work in the current run.
+- Use the run records for a scoped inventory. Treat observations older than 90 seconds as uncertain because the worker may have stopped.
+- To undo, revert the recovery helper and its skill guidance together.
+
+**OQ-868 · Which revision should copy checks compare against?** (17 Dec 2026, session 235, new-oq-4)
+
+- Compare with the latest `main`, the pull request base or the pre-push commit.
+- Use the base or pre-push commit. The old comparison missed a deliberate copy when `main` advanced. The coordinator included both starter instruction files, the starter checks and the release test to keep each workflow self-contained.
+- To undo, restore the previous workflows and tests through a human-reviewed revert pull request.
+
+**OQ-869 · How should recovery establish Home ownership?** (17 Dec 2026, session 235, new-oq-5)
+
+- Reconstruct authority from handles or reuse the coordinate verifier.
+- Verify the project, chat, bot, run and generation before and after reading. This catches a transfer during the read.
+- To undo, withdraw the inventory command and leave coordinate unchanged.
+
+**OQ-870 · How should recovery read a long inventory?** (17 Dec 2026, session 235, new-oq-6)
+
+- Refuse any continuation or follow validated cursors.
+- Read all item and worker pages so deferred attempts remain visible. Hold partial results, missing identities and pending starts. Never replay a launch.
+- To undo, refuse continuations again if the API changes.
+
+**OQ-871 · What demonstrates legacy Stop recovery?** (17 Dec 2026, session 237, new-oq-1)
+
+- Rely on startup, repeat approval or require positive evidence from a completed turn.
+- Preserve approvals and require the matched Stop result because execution checks the bundle again.
+- To undo, replace this requirement if Codex supplies an equivalent end-of-turn check.
+
+**OQ-872 · How should setup protect a busy installation?** (17 Dec 2026, session 237, new-oq-2)
+
+- Warn once or enforce the updater’s process check twice.
+- Check before installation and again under the shared locks. A warning allowed the busy fixture to change.
+- To undo, replace both checks through a revert and follow-up change if Codex offers an atomic idle check.
+
+**OQ-873 · How should setup diagnose Stop failures?** (17 Dec 2026, session 237, new-oq-3)
+
+- Read histories, start a server or compare supplied event metadata offline.
+- Compare offline. A live listing can create legacy trust state.
+- To undo, revert the optional comparison if native diagnostics cover it.
+
+**OQ-874 · How can the test tell that the handler ran?** (17 Dec 2026, session 238, new-oq-1)
+
+- Accept silence or check an invocation marker, exit status and output.
+- Require all three checks because a skipped command can also be silent.
+- To undo, replace the marker with equivalent positive evidence if the handler changes.
+
+**OQ-875 · How should the investigation test Stop without an event request?** (17 Dec 2026, session 238, new-oq-2)
+
+- Continue probing the app server or use an isolated fixture.
+- Use the fixture. Listing cannot trigger Stop and two confined probes returned no reply.
+- To undo, replace the comparison model with a supported isolated host test when available. Keep the command checks.
+
+**OQ-876 · Where should package discovery run?** (17 Dec 2026, session 239, new-oq-1)
+
+- Use the installed kit, a simulation or a disposable home.
+- Run real inventory in a confined home and report simulation separately. This avoids real accounts, approvals and turns.
+- To undo, discard the fixtures after each run and revisit installed discovery during owner-approved trials.
+
+**OQ-877 · Which package should move to integration?** (17 Dec 2026, session 239, new-oq-2)
+
+- Omit hooks, use empty arrays, supply an empty inline map or export a separate tree.
+- Use the inline map. Omission and arrays failed compatibility tests. A single extra manifest preserves marketplace, revision and local comparisons. Keep the separate export as a tested fallback.
+- To undo, pause consumers, revert through a pull request and verify restoration of the former source.
+
+**OQ-878 · How should tests represent the shipped package?** (17 Dec 2026, session 240, new-oq-1)
+
+- Generate a manifest, filter resources or export the entire committed tree.
+- Export HEAD so a missing shipping file fails the test. Remove the manifest only in a disposable legacy control.
+- To undo, revert the builder and manifest together to restore the research fixture.
+
+**OQ-879 · How should setup repair the same revision?** (17 Dec 2026, session 240, new-oq-2)
+
+- Overlay the cache or back up and replace the kit store.
+- Replace after backup. Git tree checks catch changed bytes and modes at the same commit, while local comparisons retain uncommitted edits.
+- To undo, revert the installer and updater changes together.
+
+**OQ-880 · Which unrelated hooks should count as unchanged?** (17 Dec 2026, session 240, new-oq-3)
+
+- Compare totals, absolute display numbers or ordered command and trust records.
+- Compare ordered records. Counts hide definition changes and removing hooks can shift display numbers.
+- To undo, restore strict numbering if the runtime guarantees stable numbers.
+
+**OQ-881 · Should the turn checker extend the legacy verifier?** (17 Dec 2026, session 241, new-oq-1)
+
+- Share one command or provide separate offline commands.
+- Keep separate commands because the required Zeroe hook counts conflict. Reuse identity and sanitised input checks.
+- To undo, revert the new checker directory and guide together.
+
+**OQ-882 · What makes the turn evidence complete?** (17 Dec 2026, session 241, new-oq-2)
+
+- Infer completeness from completion or require independent observations from the owning host.
+- Require one complete event stream, matching context, diagnostics, reference inventory and expected counts. Notifications alone cannot establish ownership or exclude lost events.
+- To undo, replace the wrapper when an authenticated host export supplies these facts.
+
+**OQ-883 · Which handlers can the checker attribute?** (17 Dec 2026, session 241, new-oq-3)
+
+- Infer ambiguous ownership or accept a limited set of handlers.
+- Accept only uniquely matched synchronous commands outside plugins with clean results. Run events lack the plugin identity needed for wider attribution.
+- To undo, extend support when protocol evidence and tests establish ownership.
+
+**OQ-884 · Where should receipt tests get their data?** (17 Dec 2026, session 242, new-oq-1)
+
+- Read installed data or use synthetic Git stores with confined discovery.
+- Use synthetic stores to reproduce failures without exposing private installation state.
+- To undo, revise the fixtures against the tagged implementation when the format changes.
+
+**OQ-885 · Which generated receipts can the comparison exclude?** (17 Dec 2026, session 242, new-oq-2)
+
+- Reject all extra files, ignore a filename or validate each receipt.
+- Exclude only a size-limited, untracked root receipt after checking its exact five fields, configured URL and ref, empty sparse paths and full Git HEAD. This avoids false repairs while preserving integrity checks.
+- To undo, revert the exception through a pull request to reject all extra files again.
+
+## Decided by the owner
+
+**OQ-886 · Which workers may proceed while the completed-turn check remains unproved?** (17 Dec 2026, reconciliation through session 242)
+
+- Options were Claude workers, Codex workers or waiting.
+- The owner allowed Codex workers for this reconciliation, KIT-667 (other Codex callers) and KIT-677 (Orca hook wording) so these tasks can proceed while KIT-674 remains open.
+- To undo, pause Codex starts again.
+
 ## Resolved (carried for the resolution trail)
 
 - **Hands-on merges (task label)** — RESOLVED (session 225, merged 16 Dec 2026). Decision 120 and core rule 8 cover work without a coordinator run. Merged as PR #3, merge commit ad54040.
@@ -314,3 +450,9 @@ These follow-ups add no release gates.
 - **KIT-671 · Run the loop from Home chat** — RESOLVED (session 233, merged 16 Dec 2026). Home reuses the round for linked starts, reports, checks, eligible merges into `main` and cleanup. Merged as PR #14, merge commit 4b14e7b.
 - **KIT-673 · Set up Orca on request** — RESOLVED (session 234, merged 16 Dec 2026). Setup previews and verifies the exact approved change without asking twice. Sign-ins, permissions and trust stay with the owner. Merged as PR #12, merge commit 867dca1.
 - **KIT-672 · Move setup and guidance to project bots** — RESOLVED (session 236, merged 16 Dec 2026). Setup, new projects and adoption use one verified Home. Legacy commands leave existing bots alone. Merged as PR #15, merge commit d334d5b.
+- **KIT-676 · Explain skipped bot checks during an update** — RESOLVED (session 236, merged 16 Dec 2026 UTC). PR #15, merge commit d334d5b, removed the bot check and its warning. Checked on `main` at 05d42b8 on 17 Dec. The [updater](skills/setup-mac/2026-12-15-update-kit.py) contains no “bots were not checked” message and says bots and trust stay unchanged.
+- **KIT-679 · Investigate Stop failures offline** — RESOLVED (session 238, merged 17 Dec 2026). PR #17, merge commit 872fa33, tested the handler independently. KIT-684 tracks attribution and recovery.
+- **KIT-680 · Prove package discovery offline** — RESOLVED (session 239, merged 17 Dec 2026). PR #19, merge commit 07f93fa, tested two variants in disposable homes. KIT-685 tracks the trials on both Macs.
+- **KIT-681 · Package the Codex skills and check upgrades** — RESOLVED (session 240, merged 17 Dec 2026). PR #21, merge commit 232607a, added the manifest and tested setup, repair and rollback offline. KIT-674 remains open.
+- **KIT-682 · Check turn evidence offline** — RESOLVED (session 241, merged 17 Dec 2026). PR #20, merge commit bc9c3c7, added the checker and synthetic tests. The owning host still needs to supply evidence.
+- **KIT-683 · Validate marketplace receipts** — RESOLVED (session 242, merged 17 Dec 2026). PR #22, merge commit 05d42b8, corrected false repair and rollback in offline Git tests. See BUG-49.
