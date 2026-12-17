@@ -7,6 +7,9 @@
 ## How it was checked
 <!-- List the commands, pass counts and last output lines. Include any requested review and its result. -->
 
+## Reviews
+<!-- The building agent's own reviews before this pull request (the kit's worker rules, "Reviews before the pull request"): each reviewer, its final verdict line, the commit it reviewed, what was fixed and what is open. Or "Reviews: skipped: <reason>" for a wording, records or document-only change, or "Reviews: off by setting". Say what changed if the code changed after the last review. -->
+
 | Standard | How the change meets it | Evidence |
 |---|---|---|
 | <!-- Applicable rule or criterion --> | | |

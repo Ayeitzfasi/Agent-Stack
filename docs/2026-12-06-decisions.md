@@ -53,7 +53,7 @@ Use the original numbers when citing a rule. The [work queue](../KIT_OPEN_ITEMS.
 | 53 | Check session and weekly usage before starts and during rounds. Account, credit and tool rules follow 60, 63, 77, 94 and 113–115. |
 | 54 | Track each task from discovery onward with its own brief and close-out in Ledger projects. |
 | 55 | Use super-designer for screens, prototypes and design systems. Explain interface exceptions. |
-| 56 | Default Claude builds to medium effort and coordination to high. Log justified increases. See 99 and 119 for optional reviews. |
+| 56 | Default Claude builds to medium effort and coordination to high. Log justified increases. See 119 and new-dec-1 for reviews. |
 | 57 | App Store projects need readiness criteria in the spec and evidence for relevant changes. |
 | 58 | Separate account roles, connector access, trust and usage readings when multiple accounts exist. See 77 and 94. |
 | 60 | The home Claude start threshold defaults to 85% and cannot exceed 95%. Respect the authorised reserve in 63. |
@@ -89,7 +89,7 @@ Use the original numbers when citing a rule. The [work queue](../KIT_OPEN_ITEMS.
 | 100 | Write a note and launch the successor with run-use before session start. See 115 for handover and 117 for flags. |
 | 101 | Use isolated headless gstack with GSTACK_SKIP_ASIDE=1, only the tested app and seeded accounts. Preserve findings as Playwright tests. |
 | 102 | Use localhost for now. Hosted previews and staging remain deferred. |
-| 103 | Keep fast as default and thorough as an option. Neither mode requires reviews or a repair cap under 115 and 119. |
+| 103 | Keep fast as default and thorough as an option. Neither mode adds a coordinator review or a repair cap under 115. Building agents review their own work in both under new-dec-1. |
 | 104 | Ticket intake updates approved trackers after merge. Require owner consent for the first write. Done means merged. |
 | 105 | Documentation renders change records from evidence. Status-sync publishes only where configured under 115. |
 | 106 | Disclose necessary extra files under “Outside the spec”. Only narrow documented exceptions qualify. Own-branch handoffs are in scope. |
@@ -105,9 +105,10 @@ Use the original numbers when citing a rule. The [work queue](../KIT_OPEN_ITEMS.
 | 116 | Superseded by 121. One shared orchestrator used one chat and one bound Codex or Claude coordinator per project. |
 | 117 | Start Codex with --dangerously-bypass-approvals-and-sandbox and Claude with --dangerously-skip-permissions, including restarts. Keep hooks on and reviewers read-only. Only the owner answers trust and hook prompts. |
 | 118 | Share routing only. Legacy workers report through their coordinator until handover. Only the orchestrator asks once on the project item, then resumes on reply. Under 121 the project bot asks once and resumes in its own Home chat. Additional bots still require an owner request and isolated access or separate client logins. |
-| 119 | Build to applicable security, QA and design standards. Include proof in the pull request. Reviews happen only on owner or coordinator request, including at release. |
+| 119 | Build to applicable security, QA and design standards. Include proof in the pull request. The building agent runs its own reviews before the pull request under new-dec-1. The owner or coordinator can request more, including at release. |
 | 120 | The coordinator merge rules in 36 and 115 apply only to repos with a run. Without one, a hands-on session merges its own finished pull requests into main after green checks without asking again, subject to the owner's instructions and the exceptions in core rule 8. Other pull requests need the owner's request. Nothing changes for prod (23). |
 | 121 | One bot per project replaces 116 (owner decision, 16 Dec 2026). The owner works in that bot’s Home chat. The bot learns the project, keeps approved instructions and sourced memory locally and uses /coordinate itself to start workers, check results and merge eligible work into main under 115. No shared orchestrator or separate coordinator session. Preserve existing bots and keep one manager through handover. Only a person releases. |
+| new-dec-1 | The agent that builds a change runs its own independent reviews before it opens the pull request (owner, 18 Dec 2026): QA and reuse for any change to behaviour, plus security and design where the change needs them, none for wording, records or documents. It fixes what they find, gets a recheck of the fixes (at most two rounds) and reports each verdict under `## Reviews`. Reviewers run read-only inside the builder's session, on Claude Code through the plugin's agents and on Codex through the read-only review adapter, and take no worker slot. A run's `worker_reviews` switch, on by default, turns them off. A PASS never authorizes a merge: green checks on the exact head and merge-check.sh decide. The coordinator sends a missing section or an open blocking finding back to the same worker and never starts its own set. This replaces only the reviews part of 115 and 119. The full rule is in the worker rules. |
 
 ## Replacement index
 
@@ -122,12 +123,12 @@ The following numbers are retired as standalone instructions. Keep them searchab
 | Former 46 | 98 and 114 revised guard scope. 115 retired registration. |
 | Former 48 | 59, then 62, then 109 and the 16 December release order replace the wave sequence. |
 | Former 59 | 62 and 109 replace the bot-first order. |
-| Former 61 | 73, 99, 115 and 119 replace required worker reviews. |
+| Former 61 | 73, 99, 115 and 119 replaced the old required worker reviews. new-dec-1 now has the building agent run its own. |
 | Former 62 | 109 and the current queue replace the one-bot-per-wave schedule. |
 | Former 64 | 112, 113, 115 and 117 replace mandatory execpolicy with connected starts. Isolated tools remain available. |
 | Former 66 | 112, 115 and 117 replace mandatory separate sandbox homes with the selected Orca account home. |
 | Former 68 | 74, 99, 115 and 119 replace required docs reviews. |
-| Former 73 | 99, 115 and 119 remove the mandatory worker QA run. |
+| Former 73 | 99, 115 and 119 removed the old mandatory worker QA run. new-dec-1 now has the building agent run its own reviews. |
 | Former 76 | 115 and 119 retire the special docs self-review gate. |
 | Former 96 | 109 lifts the all-waves project freeze. Keep project names out of the kit under 69. |
 | Former 97 | 117 replaces permission limits for both tools. |
@@ -136,7 +137,7 @@ The following numbers are retired as standalone instructions. Keep them searchab
 ## Scope of later amendments
 
 - 115 allows direct pushes to non-deploying main, prefers pull requests for CI and protects prod with pre-push. It revises 21, 23, 29, 37, 46, 98, 112 and 114. Forks, non-main targets and risky workflows go to the owner, including deploys, secrets, broader permissions, pull_request_target and unpinned outside actions.
-- 115 replaces required reviews, comments, shared locks, trial merges and repair limits in 36, 42, 45, 51, 53, 61, 73–76, 87, 90, 99, 103, 107, 108 and 113. It simplifies 95 and 100 and qualifies 22, 33, 47 and 105. Decision 119 also rules out automatic release reviews.
+- 115 replaces required reviews, comments, shared locks, trial merges and repair limits in 36, 42, 45, 51, 53, 61, 73–76, 87, 90, 99, 103, 107, 108 and 113. It simplifies 95 and 100 and qualifies 22, 33, 47 and 105. Decision 119 also rules out automatic release reviews. new-dec-1 replaces only the reviews part of 115 and 119: the building agent runs its own reviews before the pull request, which never authorize a merge.
 - 117 replaces startup limits in 40 and 97. Decision 118 revises alerts in 43 and 117. Decision 121 replaces 116 and the shared roles in 52, 87, 111 and 118. The [queue](../KIT_OPEN_ITEMS.md#one-bot-per-project) tracks the move to Home. Keep the existing run in charge until a verified handover.
 
 ## Pinned versions
