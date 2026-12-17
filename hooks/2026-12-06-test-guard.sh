@@ -3564,3 +3564,4 @@ else
   echo "$FAILS of $TOTAL cases are WRONG."
   exit 1
 fi
+# Throwaway line for session 246 (KIT-689): proves the guard shards run when the guard test changes. Never merged.
