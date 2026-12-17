@@ -374,11 +374,11 @@ jobs:
             local repo=${GITHUB_REPOSITORY-} pr=${GUARD_PR-} sha=${GITHUB_SHA-} response
             [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || return 1
             if [[ "$pr" =~ ^[1-9][0-9]*$ ]]; then
-              response=$(GH_TOKEN="$GUARD_GH_TOKEN" gh pr view "$pr" --repo "$repo" --json number,headRefOid,comments 2>/dev/null) || return 1
+              response=$(GH_TOKEN=$GUARD_GH_TOKEN gh pr view "$pr" --repo "$repo" --json number,headRefOid,comments 2>/dev/null) || return 1
               jq -e --arg pr "$pr" '(.number | tostring) == $pr and
                 (.headRefOid | test("^[0-9a-f]{40}$")) and (.comments | type == "array")' <<< "$response" >/dev/null
             elif [ -z "$pr" ] && [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
-              response=$(GH_TOKEN="$GUARD_GH_TOKEN" gh api "repos/$repo/commits/$sha" --jq .sha 2>/dev/null) || return 1
+              response=$(GH_TOKEN=$GUARD_GH_TOKEN gh api "repos/$repo/commits/$sha" --jq .sha 2>/dev/null) || return 1
               [ "$response" = "$sha" ]
             else
               return 1
