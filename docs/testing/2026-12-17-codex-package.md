@@ -47,6 +47,14 @@ Use a separate reviewed checkout for `setup-mac` and [updates](../../skills/setu
 
 Recheck on each runtime version. Omitting the map or using an empty array can rediscover the default file. Older readers can ignore the manifest. Never infer the variant from a version string. The old `--check-stop` evidence verifier applies only to legacy installations.
 
+### Git marketplace receipts
+
+Codex 0.178.0 [writes a receipt on Git upgrade](https://github.com/openai/codex/blob/rust-v0.178.0/codex-rs/core-plugins/src/marketplace_upgrade.rs#L324-L343). Its [activation code](https://github.com/openai/codex/blob/rust-v0.178.0/codex-rs/core-plugins/src/marketplace_upgrade/activation.rs#L245-L259) records the configured source, ref, sparse paths and checked-out revision. The kit lists `./` as the plugin source, so [recursive copying](https://github.com/openai/codex/blob/rust-v0.178.0/codex-rs/plugin-materialization/src/store.rs#L777-L803) can carry the root file into the installed copy. [Initial add](https://github.com/openai/codex/blob/rust-v0.178.0/codex-rs/core-plugins/src/marketplace_add.rs#L169-L192) can leave it absent.
+
+Preview checks the installed copy. Installation checks the catalog and installed copy separately. In either Git tree, only an untracked, regular, single-link root `.codex-marketplace-install.json` can be excluded from comparison. It must be non-executable, at most 4096 bytes, with exactly the five expected fields, the configured Git URL and ref (null for an omitted ref), no sparse paths and the full local HEAD. Git still supplies every tracked blob and executable flag. Local folder comparisons include the file. A repair warning warrants investigation. Leave the receipt in place.
+
+Run `bash skills/setup-mac/2026-12-13-test-setup-mac.sh` and `bash skills/setup-mac/2026-12-15-test-update-kit.sh` for real temporary Git histories with simulated Codex commands. These exercise fresh installation, differing receipt presence, same-revision preview, upgrade and rollback. The confined runtime test above covers local discovery only.
+
 ## Owner validation and rollback
 
 On **each Mac independently**, after approval, checkpoint existing work and pause starts across all accounts sharing files. Record private before/after inventories for each affected account and verify Claude’s four declarations and unrelated managed hooks by source, event, enabled state and command. Keep identifiers, hashes and logs local. Follow the existing idle procedure. Preserve Home and its bindings.

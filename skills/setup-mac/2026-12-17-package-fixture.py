@@ -1,4 +1,5 @@
 """Minimal local marketplace shared by the two simulated CLI suites."""
+import json
 from pathlib import Path
 import shutil
 
@@ -14,3 +15,10 @@ def populate(root):
         path = root / skill.relative_to(kit)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("fixture")
+
+
+def receipt(root, source, revision, ref="main"):
+    path = root / ".codex-marketplace-install.json"
+    path.write_text(json.dumps(dict(source_type="git", source=source, ref_name=ref,
+                                    sparse_paths=[], revision=revision), indent=2))
+    return path

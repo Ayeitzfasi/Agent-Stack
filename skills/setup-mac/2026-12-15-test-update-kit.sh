@@ -15,12 +15,13 @@ import tempfile
 from unittest.mock import patch
 
 here = Path(sys.argv[1]).resolve()
-populate = runpy.run_path(str(here / "2026-12-17-package-fixture.py"))["populate"]
+fixture_path = str(here / "2026-12-17-package-fixture.py")
+fixture = runpy.run_path(fixture_path)
 script = here / "2026-12-15-update-kit.py"
 
 # Exercise the updater as a user would. Only the other programs are stand-ins.
 stub = r'''#!/usr/bin/env python3
-import json, os, shutil, sys
+import json, os, runpy, shutil, sys
 from pathlib import Path
 
 home = Path.home()
@@ -97,10 +98,16 @@ else:
     elif a == ["marketplace","upgrade","zeroe"]:
         shutil.rmtree(store)
         shutil.copytree(repo, store)
+        ref = "prod" if 'ref = "prod"' in config.read_text() else "main"
+        runpy.run_path(os.environ["FIXTURE"])["receipt"](
+            store, "https://github.com/example/kit.git", os.environ["TARGET"],
+            "bad" if fault == "catalog receipt" else ref)
         result = {"selectedMarketplaces":["zeroe"], "errors":[]}
     elif a == ["add","zeroe-agentic@zeroe"]:
         assert not cache.parent.exists()
-        shutil.copytree(repo, cache)
+        shutil.copytree(repo if local else store, cache)
+        if fault == "cache receipt":
+            (cache / ".codex-marketplace-install.json").write_text("{}")
         (home / "added").touch()
         if fault == "residue":
             (cache.parent / "stale").mkdir()
@@ -172,6 +179,80 @@ def fixture_bundle(root):
             h.update(b"file" + len(data).to_bytes(8, "little") + data)
     visit(root)
     return "sha256:" + h.hexdigest()
+
+def receipt_checks():
+    record = cache / ".codex-marketplace-install.json"
+    valid = record.read_bytes()
+    fields = json.loads(valid)
+    check(valid == (store / record.name).read_bytes() and fields["revision"] == env["TARGET"]
+          and (cache / "note").read_text() == "after", "upgrade copies the activated Git receipt and new files")
+
+    def repair(reason):
+        before = snapshot()
+        check("Repair" in run("--check") and snapshot() == before, "read-only repair for " + reason)
+
+    for key, value in (("source_type", "local"), ("source", "https://github.com/example/other.git"),
+                       ("ref_name", "prod"), ("revision", old), ("revision", env["TARGET"][:12]),
+                       ("sparse_paths", ["skills"]), ("sparse_paths", None), ("unknown", 1)):
+        record.write_text(json.dumps(dict(fields, **{key:value})))
+        repair("wrong " + key)
+    for reason, bad in (("truncated JSON", b"{"), ("array", b"[]"), ("missing fields", b"{}"),
+                        ("invalid UTF-8", b"\xff"), ("duplicate field", b'{"revision":"bad",' + valid[1:]),
+                        ("oversized receipt", b" " * 4096 + valid)):
+        record.write_bytes(bad)
+        repair(reason)
+    record.write_bytes(valid)
+    record.chmod(0o755)
+    repair("executable receipt")
+    record.chmod(0o644)
+    record.unlink()
+    check("Up to date" in run("--check"), "ordinary Git without a receipt")
+    saved = home / "record"
+    saved.write_bytes(valid)
+    record.symlink_to(saved)
+    repair("symlink receipt")
+    record.unlink()
+    os.link(saved, record)
+    repair("hard-linked receipt")
+    record.unlink()
+    os.mkfifo(record)
+    check("Repair" in run("--check"), "receipt FIFO refused without reading")
+    record.unlink()
+    record.mkdir()
+    repair("receipt directory")
+    record.rmdir()
+    record.write_bytes(valid)
+    for extra in (cache / "extra", cache / "skills" / record.name):
+        extra.write_bytes(valid)
+        repair("unexpected " + extra.parent.name + " file")
+        extra.unlink()
+    (cache / "note").chmod(0o644)
+    repair("changed tracked executable mode")
+    (cache / "note").chmod(0o755)
+    # The checkout may contain a reserved tracked path overwritten by a valid-looking receipt.
+    tracked = home / "tracked"
+    shutil.copytree(cache, tracked)
+    git("-C", str(tracked), "add", record.name)
+    git("-C", str(tracked), "commit", "-qm", "Track receipt")
+    head = git("-C", str(tracked), "rev-parse", "HEAD")
+    fixture["receipt"](tracked, source, head)
+    setup = runpy.run_path(str(here / "2026-12-13-setup-mac.py"))
+    try:
+        with patch.dict(os.environ, env, clear=True):
+            trusted = setup["codex_git_source"](config, ("example/kit", "main"))
+            setup["codex_package"](tracked, git_source=trusted)
+    except setup["Refused"] as error:
+        check("Unexpected Codex Git marketplace receipt" in str(error), "tracked receipt never bypasses Git")
+    else:
+        raise AssertionError("tracked receipt was ignored")
+    config.write_text(initial.decode().replace('ref = "main"', 'ref = "main"\nsparse_paths = ["skills"]'))
+    repair("sparse configuration")
+    config.write_bytes(initial)
+    (store / record.name).unlink()
+    before = snapshot()
+    check("Up to date" in run("--check") and not run("--hint") and snapshot() == before,
+          "same revision with a receipt only in the cache is current and read-only")
+    (store / record.name).write_bytes(valid)
 
 def stop_checks():
     path = str(cache / "hooks/hooks.json")
@@ -251,7 +332,7 @@ for case in ("Claude", "Codex", "both", "prod", "Claude fails", "Codex fails", "
         repo = home / "source"
         repo.mkdir()
         codex = home / ".codex"
-        env = {"PYTHONDONTWRITEBYTECODE":"1", "HOME":str(home), "CODEX_HOME":str(codex), "PATH":str(bindir)+os.pathsep+os.environ["PATH"],
+        env = {"FIXTURE":fixture_path, "PYTHONDONTWRITEBYTECODE":"1", "HOME":str(home), "CODEX_HOME":str(codex), "PATH":str(bindir)+os.pathsep+os.environ["PATH"],
                "GIT_CONFIG_NOSYSTEM":"1", "GIT_AUTHOR_NAME":"Fixture","GIT_COMMITTER_NAME":"Fixture",
                "GIT_AUTHOR_EMAIL":"test@example.invalid","GIT_COMMITTER_EMAIL":"test@example.invalid"}
         git("init","-q","-b","main")
@@ -259,6 +340,9 @@ for case in ("Claude", "Codex", "both", "prod", "Claude fails", "Codex fails", "
         put(repo / ".claude-plugin/marketplace.json", "{}")
         put(repo / "hooks/hooks.json", "before")
         put(repo / "note", "before")
+        if case == "Codex":
+            fixture["populate"](repo)  # A healthy skills-only kit, one release behind.
+            (repo / "note").chmod(0o755)
         git("add",".")
         git("commit","-qm","Initial")
         old = git("rev-parse","HEAD")
@@ -285,6 +369,8 @@ for case in ("Claude", "Codex", "both", "prod", "Claude fails", "Codex fails", "
             put(config, '[marketplaces.zeroe]\nsource_type = "%s"\nsource = "%s"\nref = "main"\n'
                 '[plugins."zeroe-agentic@zeroe"]\nenabled = true\n' % ("local" if local else "git", source))
             initial = config.read_bytes()
+            if case == "Codex":
+                fixture["receipt"](cache, source, old)
         soul = home / ".orca/bots/orchestrator/SOUL.md"
         for name in ("orchestrator", "knowledge", "pm-app", "custom"):
             folder = soul.parent.parent / name
@@ -294,7 +380,7 @@ for case in ("Claude", "Codex", "both", "prod", "Claude fails", "Codex fails", "
         put(home / ".zeroe-agentic/profile.json", '{"trustedBots":["custom"]}')
         put(home / ".zeroe-agentic/coordinator/existing/state.json", '{"run_id":"existing"}')
         put(repo / "note", "after")
-        populate(repo)
+        fixture["populate"](repo)
         # Even a target containing an older shared installer must not be invoked.
         put(repo / "skills/setup-mac/2026-12-14-bots.py",
             "from pathlib import Path\n(Path.home() / 'bot-install').touch()")
@@ -330,6 +416,14 @@ for case in ("Claude", "Codex", "both", "prod", "Claude fails", "Codex fails", "
         after = snapshot()
         changed = [str(p) for p in before.keys() | after.keys() if before.get(p) != after.get(p)]
         check("Preview ID" in preview and not changed, case + " preview leaves the home untouched" + (str(changed) if changed else ""))
+        if case == "Codex":
+            check(old[:12] in preview and env["TARGET"][:12] in preview and "Repair" not in preview,
+                  "old Git receipt needs an update, not repair")
+            run(yes="yes", code=1, FAULT="cache receipt")
+            check("Previous Codex kit in place" in out and config.read_bytes() == initial
+                  and (store / "version").read_text() == "old" and (cache / "note").read_text() == "before"
+                  and json.loads((cache / ".codex-marketplace-install.json").read_text())["revision"] == old,
+                  "bad new receipt rolls back the Git upgrade")
         if case == "both":
             check("Bots and trust stay unchanged" in preview, "preview excludes bot edits")
             check("to prod" not in preview, "a prod tag alone keeps both clients on main")
@@ -382,6 +476,9 @@ for case in ("Claude", "Codex", "both", "prod", "Claude fails", "Codex fails", "
             check(log.index("claude plugin update") < log.index("codex plugin add"),
                   "Claude then Codex")
         if case == "local":
+            same_name = fixture["receipt"](cache, "https://github.com/example/kit.git", old)
+            check("Preview ID" in run("--check"), "local comparison counts even a receipt-shaped file")
+            same_name.unlink()
             check("marketplace upgrade" not in calls() and config.read_bytes() == initial and
                   (cache / "note").read_text() == "after", "keep local and refresh without a commit")
         before = snapshot()
@@ -390,6 +487,7 @@ for case in ("Claude", "Codex", "both", "prod", "Claude fails", "Codex fails", "
         check("Up to date" in run("--check") and "Preview ID" not in out and snapshot() == before,
               case + " no bot-only repair or install on repeat")
         if case == "Codex":
+            receipt_checks()
             stop_checks()
             check("Repair" in run("--check"), "same revision Git content drift requires repair")
             (cache / "note").write_text("after")
@@ -401,7 +499,7 @@ for case in ("Claude", "Codex", "both", "prod", "Claude fails", "Codex fails", "
             def protected():
                 return {p.relative_to(codex):p.read_bytes() for p in codex.rglob("*") if p.is_file()}
             original = protected()
-            for fault in ("manifest", "hook", "content", "source", "residue", "plugin", "other",
+            for fault in ("catalog receipt", "cache receipt", "manifest", "hook", "content", "source", "residue", "plugin", "other",
                           "zeroe", "missing", "duplicate", "disabled", "path", "errors", "warnings"):
                 (home / "added").unlink(missing_ok=True)
                 run(yes="yes", code=1, FAULT=fault)

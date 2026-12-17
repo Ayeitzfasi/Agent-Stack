@@ -444,7 +444,7 @@ import sys
 
 import shutil
 import subprocess
-populate = runpy.run_path(str(Path(sys.argv[1]).with_name("2026-12-17-package-fixture.py")))["populate"]
+fixture = runpy.run_path(str(Path(sys.argv[1]).with_name("2026-12-17-package-fixture.py")))
 setup = runpy.run_path(sys.argv[1])
 case = sys.argv[3]
 scratch_root = Path(sys.argv[2]) / case
@@ -488,7 +488,7 @@ kind = "local" if local else "git"
 marketplace = {"sourceType":kind, "source":source}
 initial = 'model = "chosen"\n'
 enabled = (initial + '[marketplaces.zeroe]\nsource_type = "' + kind + '"\nsource = ' + json.dumps(source)
-           + '\n[plugins."zeroe-agentic@zeroe"]\nenabled = true\n')
+           + '\nref = "main"\n[plugins."zeroe-agentic@zeroe"]\nenabled = true\n')
 config.write_text(enabled if local or case == "other-git" else initial)
 git_env = dict(PATH=os.environ["PATH"], HOME=str(scratch_root), GIT_CONFIG_NOSYSTEM="1",
                GIT_AUTHOR_NAME="Fixture", GIT_AUTHOR_EMAIL="test@example.invalid",
@@ -501,12 +501,15 @@ def git(*args, cwd=None):
     return subprocess.check_output(["git", *args], env=git_env, cwd=cwd, text=True).strip()
 
 def stage():
-    populate(root)
+    fixture["populate"](root)
     (root / "revision").write_text(str(refresh))
     if not local:
+        (root / ".codex-marketplace-install.json").unlink(missing_ok=True)
         git("init", "-q", cwd=root)
         git("add", ".", cwd=root)
         git("commit", "--allow-empty", "-qm", "fixture", cwd=root)
+        if case == "codex-only":
+            fixture["receipt"](root, source, git("rev-parse", "HEAD", cwd=root))
 
 untouched = home / "unrelated"
 untouched.write_text("keep")
@@ -566,6 +569,13 @@ def command(binary, target, cwd, *args):
     if args == ("add", "zeroe-agentic@zeroe"):
         assert not cache.exists()
         shutil.copytree(root, cache / "local")
+        if case == "codex-only":
+            record = cache / "local/.codex-marketplace-install.json"
+            assert record.read_bytes() == (root / record.name).read_bytes()
+            if refresh == 2:
+                record.unlink()  # A catalog-only receipt must not change the package digest.
+        if case == "installed" and refresh == 1:
+            fixture["receipt"](cache / "local", source, git("rev-parse", "HEAD", cwd=root))
         if case == "fresh-content":
             (cache / "local/revision").write_text("changed")
         config.write_text(enabled)

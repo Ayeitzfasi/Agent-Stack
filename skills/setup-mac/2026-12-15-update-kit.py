@@ -155,7 +155,8 @@ def compare(kit, releases):
     repair = False
     if kit.tool == "Codex":
         try:
-            setup.codex_cache(kit.root.parent, git_source=not kit.local)
+            source = setup.codex_git_source(kit.home / "config.toml", (kit.source, kit.branch))
+            setup.codex_cache(kit.root.parent, git_source=source)
         except (Refused, FileNotFoundError):
             repair = True
     if kit.local:
