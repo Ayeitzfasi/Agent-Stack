@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-17 · **Brief:** [Session 244](./BRIEF-session-244-plain-orca-hook-wording.md) · **Branch:** `session-244-kit677-plain-orca-hook-wording`
 **Disposition:** **DONE**, not merged yet.
-**PR:** Pending
+**PR:** #23 — "Session 244: Explain Orca hook reviews"
 **Effort:** Not measured because session usage totals are unavailable.
 
 ## What changed
