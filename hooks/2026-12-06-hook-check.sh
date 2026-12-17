@@ -264,6 +264,9 @@ def app_name(command, htype, files, inline_hits):
     for path in files:
         if path in SHELLS:
             continue
+        # Input helpers affect the scan and digest, but need no separate Orca label.
+        if ORCA_SCRIPT in files and path in ("/bin/cat", "/dev/stdin"):
+            continue
         if path == ORCA_SCRIPT:
             names.insert(0, "Orca")
         elif Path(path).suffix in CODE_EXT or os.access(path, os.X_OK):
@@ -319,7 +322,7 @@ def review_hosts(parts):
 
 def record(label, evidence, hits=(), local=False, count=0, hosts=None):
     group = reviews.setdefault(label, {"hits": [], "local": False, "count": 0, "digest": hashlib.sha256(),
-                                       "hosts": set()})
+                                       "hosts": set(), "orca_events": set()})
     if hits and group["hosts"] is not None:
         if hosts:
             group["hosts"].update(hosts)
@@ -678,6 +681,8 @@ try:
                 label += " (loopback)"
         if label:
             record(label, evidence, hits, local, count=1, hosts=hosts)
+            if not r["root"] and ORCA_SCRIPT in named:
+                reviews[label]["orca_events"].add(r["event"])
         r["network"] = bool(hits or local)
         if r["network"]:
             flags.append("see summary")
@@ -800,10 +805,20 @@ for kind, title in (("quiet", "Plugins with no network flags"), ("local", "Local
                 addresses = sorted(group["hosts"])
                 noun = "address" if len(addresses) == 1 else "addresses"
                 verb = "was" if len(addresses) == 1 else "were"
-                line += ("  NETWORK: Only this Mac's own %s (%s) %s found. Please confirm this hook may stay on."
+                line += ("  NETWORK: Only this Mac's own %s (%s) %s found."
                          % (noun, ", ".join(addresses), verb))
+                if not group["orca_events"]:
+                    line += " Please confirm this hook may stay on."
             else:
                 line += "  NETWORK: " + ", ".join(hits)
+            events = group["orca_events"]
+            if events:
+                when = ("when a session starts and before tool use"
+                        if {"SessionStart", "PreToolUse"} <= events else "for the events listed above")
+                line += "  Claude Code is set to call the Orca script %s." % when
+                line += " Review what the script sends and where before approving it."
+            elif UNKNOWN in hits and not group["hosts"]:
+                line += "  Review what this hook sends and where before approving it."
             line += " (%d hook%s, %s)" % (group["count"], "" if group["count"] == 1 else "s",
                                           group["digest"].hexdigest()[:16])
         elif group["local"]:
