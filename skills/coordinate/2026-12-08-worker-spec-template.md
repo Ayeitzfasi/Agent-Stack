@@ -43,7 +43,7 @@ Finish
 2. Commit: the first line says what changed, the body says why.
 3. Push your branch.
 4. Fill in the pull request's description (open it now with `gh pr create`, not as a draft, when your reviews are off or skipped), with each test script you ran and its pass count in its description, and its `## Reviews` section (or `Reviews: skipped: <reason>`, or `Reviews: off by setting`). In a fix round, add a "## Fix round <n>" section to its description instead, with one line per finding id: `Fixed <id>: <what changed>`, or `Contest <id>: <your reason>` for a finding you believe is wrong (KIT-222). Then mark it ready with `gh pr ready`. Wait for CI on the pull request. If it fails, fix it on the same branch, push again and wait for the new checks.
-5. Send `worker_done` with the pull request URL, only once it is ready (not a draft). Include the head commit and CI result. Leave the pull request open for the coordinator.
+5. Send `worker_done` with the pull request URL. Include the head commit and CI result. Send it only once the pull request is ready, not a draft. Leave the pull request open for the coordinator.
 If you stop for any reason before step 5, say why with orchestration `ask`.
 ````
 

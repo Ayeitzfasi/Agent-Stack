@@ -435,7 +435,7 @@ def cmd_draft(a):
         "1. Run the tests for the files you changed, and in the kit's repo the share scan. In a Ledger repo, then run `/zeroe-ledger close`.",
         "2. Commit with explicit paths: the first line says what changed, the body says why.",
         "3. Push your branch.",
-        "4. Open the pull request with `gh pr create`. Its description lists each rule, its kind and the findings behind it. Wait for CI.",
+        "4. Open the pull request with `gh pr create`, as a draft while your own reviews run, then `gh pr ready` (the worker rules). Its description lists each rule, its kind and the findings behind it. Wait for CI.",
         "5. Send `worker_done` with the pull request URL, its head commit and CI's result.",
         "If you stop for any reason before step 5, say why with orchestration `ask`.", ""]
     p = a.out

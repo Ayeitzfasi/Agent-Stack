@@ -4135,7 +4135,7 @@ check "116: one bound coordinator per project" decision_has 116 "One shared orch
 check "117: start flags preserve hooks and owner approvals" decision_has 117 "--dangerously-bypass-approvals-and-sandbox" "--dangerously-skip-permissions" "hooks on" "reviewers read-only" "owner answers trust"
 check "118: one owner question on the project item" decision_has 118 "Share routing only" "Only the orchestrator asks once on the project item" "resumes on reply"
 check "119: standards, own reviews and requested reviews" decision_has 119 "security, QA and design" "proof in the pull request" "runs its own reviews before the pull request under new-dec-1" "including at release"
-check "new-dec-1: the decisions log has the row" sh -c "grep -q '^| new-dec-1 | The agent that builds a change runs its own independent reviews before it opens the pull request' '$DECS'"
+check "new-dec-1: the decisions log has the row" sh -c "grep -q '^| new-dec-1 | The agent that builds a change runs its own independent reviews before its pull request is ready' '$DECS'"
 check "Ledger parses the full decisions table and ignores unrelated numbers" python3 -I - "$ROOT" "$DECS" <<'PY'
 import pathlib, re, runpy, sys
 text = pathlib.Path(sys.argv[2]).read_text()

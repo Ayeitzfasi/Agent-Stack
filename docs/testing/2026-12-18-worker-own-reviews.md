@@ -30,7 +30,8 @@ The change touches rules, hooks, agents, skills and code, so the size helper (`2
 | Notes from both rounds fixed and the affected tests run again | 22:30:46 | 23:51 |
 | Pull request opened, ready (before the early draft below) | 22:32:19 | 25:24 |
 | GitHub checks done, first run: every test shard passed in 2 to 5 minutes; the copied-code scan failed on 3 edited copies | 22:38:22 | 31:27 |
-| Early draft added (owner decision), copied-code fix, pull request back to draft for its reviews | {{DRAFT}} | — |
+| Early draft added (owner decision), copied-code fix, pull request back to draft; QA and security started on it, CI beside them | 22:42:28 | 35:33 |
+| Security: PASS (2 notes); QA: BLOCKED (1 blocking: a reworded Finish step broke three checks) | 22:44:02 and 22:46:13 | 37:07 and 39:18 |
 
 What the comparison shows:
 
@@ -45,7 +46,7 @@ This run opened its pull request only after the reviews, so GitHub's checks star
 
 On this run that would have moved the first CI result from 31 minutes after the build to about 7 (the reviewers started at 0:35 and the slowest shard took 5 minutes), and the copied-code failure would have been found beside the reviews.
 
-The change itself followed the new flow: the pull request went back to draft, the QA and security reviewers rechecked the draft and gate changes while CI ran, and then it was marked ready.
+The change itself then followed the new flow. The pull request went back to draft at 22:42:28, and the QA and security reviewers checked the draft and gate changes while CI ran. Security passed. QA blocked one finding, a reworded Finish step that broke three existing checks, which CI would also have caught. The fix was pushed to the draft, QA rechecked it, and only then was the pull request marked ready.
 
 ## The Codex proof (one tiny review)
 
