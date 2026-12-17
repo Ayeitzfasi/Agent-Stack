@@ -26,7 +26,8 @@ The change touches rules, hooks, agents, skills and code, so the size helper (`2
 | Reuse reviewer finished: PASS (7 notes) | 22:10:18 | 3:23 |
 | QA reviewer finished: PASS (15 notes) | 22:13:29 | 6:34 |
 | Targeted tests finished (they ran beside the reviews; the two long suites were stopped at the coordinator's word and left to CI) | 22:25:52 | 18:57 |
-| Notes fixed together and the affected tests run again | 22:27:25 | 20:30 |
+| QA recheck of the fixes (they changed how the coordinator handles a sent-back pull request): PASS (5 notes), started 22:27:44 | 22:30:05 | 23:10 |
+| Notes from both rounds fixed and the affected tests run again | 22:30:46 | 23:51 |
 | Pull request opened | {{PR_OPEN}} | {{PR_SINCE}} |
 | GitHub checks done | {{CI_END}} | {{CI_SINCE}} |
 
@@ -34,7 +35,7 @@ What the comparison shows:
 
 - **First review.** All three reports were in 6.5 minutes after the build was done, before the pull request existed. Before, the first review came about 11 minutes after the pull request opened, on top of the time to open it.
 - **No waiting on reviews.** The reviews took no extra time, because the tests needed longer than the slowest reviewer (6.5 minutes against about 19). The builder fixed the notes with its context still loaded, after the tests had stopped reading the checkout.
-- **No second review round after opening.** Nothing blocked, so there was no recheck. The pull request then waits only for CI and the merge check, not for a review round. The before figure of about 54 minutes was for pull requests with more than one round.
+- **No second review round after opening.** Nothing blocked. One QA recheck ran before opening, because the fixes changed how the coordinator handles a sent-back pull request. The pull request then waits only for CI and the merge check, not for a review round. The before figure of about 54 minutes was for pull requests with more than one round.
 - One run is not a median. The coordinator can compare more runs as they come.
 
 ## The Codex proof (one tiny review)
