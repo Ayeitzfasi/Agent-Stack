@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-17 · **Brief:** [BRIEF-session-242-codex-cache-metadata.md](./BRIEF-session-242-codex-cache-metadata.md) · **Branch:** `session-242-kit683-codex-cache-metadata`
 **Disposition:** **DONE**, not merged yet.
-**PR:** Pending
+**PR:** #22 — "fix(setup-mac): validate Codex Git marketplace receipts before comparing packages"
 **Effort:** Not measured. Session totals unavailable.
 
 ## What changed
