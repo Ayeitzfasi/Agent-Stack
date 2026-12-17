@@ -4,13 +4,13 @@ Agent-Stack is a Claude Code and Codex plugin for building software with AI agen
 
 It is for people who want AI agents to do the building while they keep the decisions. You install it as an add-on called the `zeroe-agentic` plugin. It is mostly written instructions that tell ordinary AI sessions how to do each job. You can also work hands-on in a single session, without a bot.
 
-### How work flows today
+## How work flows today
 
 1. You ask your project's bot for something in its private Home chat in Orca.
 2. The bot plans the request and splits it into tasks.
 3. It starts one agent per task, side by side. Each agent works in its own **worktree**, a separate copy of the project on its own branch.
 4. Each agent builds and tests its change, then opens a draft **pull request**, a proposal to add its work to the project.
-5. While GitHub checks it, the agent runs its own QA, reuse and security reviews, plus a design review when screens change. It fixes what the reviews and checks find, then marks the pull request ready. You can turn these reviews off.
+5. While its tests and GitHub's checks run, the agent runs its own reviews: QA and reuse, plus security and design when the change needs them. It fixes what the reviews and checks find, then marks the pull request ready. You can turn these reviews off.
 6. The bot checks each change again and merges eligible work into `main`, the branch that holds checked work.
 7. Only you release `main` to `prod`, the live version.
 
@@ -43,7 +43,7 @@ flowchart TD
     idea["Idea"] --> plan["Project bot plans it into tasks"]
     plan --> build["Agents build side by side, each in its own copy"]
     build --> draft["Each agent opens a draft pull request"]
-    draft --> reviews["Its own QA, reuse and security reviews, unless switched off"]
+    draft --> reviews["Its own QA, reuse and security reviews, as needed, unless switched off"]
     draft --> checks["GitHub checks"]
     reviews --> fix["The agent fixes what they find"]
     checks --> fix
@@ -54,7 +54,7 @@ flowchart TD
     merge --> release["Only a person releases to production"]
 ```
 
-You bring an idea to the project bot, and it plans the idea into tasks. Agents build the tasks side by side, each in its own copy of the project. Each agent opens a draft **pull request**, a proposal to add its work to the project. Its own QA, reuse and security reviews run while GitHub checks it, with a design review too when screens change. You can switch these reviews off. The agent fixes what they find and marks the pull request ready. Once the checks and the merge check pass, the project bot **merges** it into `main`, the branch that holds checked work. Only a person releases it to `prod`, the live version.
+You bring an idea to the project bot, and it plans the idea into tasks. Agents build the tasks side by side, each in its own copy of the project. Each agent opens a draft pull request. Its own reviews run while GitHub checks it: QA and reuse, plus security and design when the change needs them. You can switch these reviews off. The agent fixes what they find and marks the pull request ready. Once the checks and the merge check pass, the project bot **merges** it into `main`. Only a person releases it to `prod`.
 
 The next chart shows the build steps one agent takes for one task. Several agents do this side by side, each in its own copy.
 
@@ -64,7 +64,7 @@ flowchart TD
     brief --> build["Builds rules and data, then screens, then tests"]
     build --> draft["Saves its work and opens a draft pull request"]
     draft --> fork{"At the same time"}
-    fork --> reviews["Its own QA, reuse and security reviews"]
+    fork --> reviews["Its own QA, reuse and security reviews, as needed"]
     fork --> tests["Its quick tests"]
     fork --> checks["GitHub checks"]
     reviews --> join{"All done"}
@@ -91,7 +91,7 @@ A **spec** is a written agreement about what to build and how to tell it works. 
 | Split it up | The same worker plans the tasks only if the spec passed. | `task-breakdown` puts tasks in order and marks which can run together. | `/plan-eng-review` checks the technical plan first. |
 | Build | Workers build independent tasks side by side as capacity allows. | `codebase-overview` maps the code. `house-conventions` gives coding rules and `secure-build` gives security rules. Workers follow the chosen design for screens. | — |
 | Self-check | Each worker tests its change while its own reviews run. For an app, it tries the feature and saves screenshots. | The worker fills in a table showing each standard, how it met it and the evidence. | The test browser runs without a window, with a fresh profile. |
-| Propose | The worker saves its work and opens a draft pull request early. Its own QA, reuse and security reviews, plus design for screens, run beside its tests and GitHub’s checks. It fixes what they find, each reviewer that blocked rechecks the fix, and it marks the pull request ready. With reviews switched off, it opens the pull request ready. | The `qa`, `reuse`, `security` and `design` reviewer agents read the change and end with PASS or BLOCKED. The worker includes the table and each verdict, and reports the link, exact version and results. | — |
+| Propose | The worker saves its work and opens a draft pull request early. Its own reviews run beside its tests and GitHub’s checks: QA and reuse, plus security and design when the change needs them. It fixes what they find, each reviewer that blocked rechecks the fix, and it marks the pull request ready. With reviews switched off, it opens the pull request ready. | The `qa`, `reuse`, `security` and `design` reviewer agents read the change and end with PASS or BLOCKED. The worker includes the table and each verdict, and reports the link, exact version and results. | — |
 | Check | The project bot checks the exact final version: GitHub’s checks and the worker’s review results. It never merges a draft. | `coordinate` runs one round of work and holds any change still waiting for results. | — |
 | Fix | If the worker’s own reviews are missing or left a problem open, the project bot sends it back to the same worker. If a check still fails or a requested review finds a problem that must be fixed, the project bot assigns a fresh worker. | `fix-dispatch` combines the problems into one repair task per round on the same branch. Checks run again. | — |
 | Merge | The project bot verifies that the checked version is still current. | A script called `merge-check` tells the project bot whether it may merge or must ask you. | — |
