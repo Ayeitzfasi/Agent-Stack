@@ -298,7 +298,7 @@ pr_json() {  # number base head-branch head-sha changed-count [state] [title]
     --arg state "${6:-OPEN}" --arg title "${7:-Made-up change $1}" \
     '{number: $n, url: ("https://github.com/Example/demo-repo/pull/" + ($n|tostring)), state: $state,
       baseRefName: $base, headRefName: $head, headRefOid: $sha, changedFiles: $c, title: $title,
-      isCrossRepository: false, body: ("What changed: made-up change " + ($n|tostring) + ".")}' \
+      isCrossRepository: false, isDraft: false, body: ("What changed: made-up change " + ($n|tostring) + ".")}' \
     > "$WORLD/stub/pr-$1.json"
 }
 
@@ -1827,6 +1827,12 @@ check "new-dec-1: the pull request reports them under ## Reviews" has "$HERE/202
 check "new-dec-1: the coordinator reads ## Reviews at worker_done" has "$SKILLMD" "read the worker's \`## Reviews\` section"
 check "new-dec-1: a missing section goes back to the same worker" has "$HERE/2026-12-12-coordinate-rare-cases.md" '# Step d.1. A pull request without its own reviews'
 check "new-dec-1: the coordinator never starts a second set" has "$HERE/2026-12-12-coordinate-rare-cases.md" 'Never start a second set of reviewers for it.'
+check "new-dec-1: the worker opens a draft while its reviews run" has "$WR" 'Then push and open the pull request as a draft, `gh pr create --draft`'
+check "new-dec-1: the worker marks it ready before worker_done" has "$WR" 'Then mark it ready with `gh pr ready`. Send `worker_done` only after it is ready'
+check "new-dec-1: with reviews off the pull request opens ready" has "$WR" 'open the pull request ready (not as a draft)'
+check "new-dec-1: the spec's Finish opens the draft and marks it ready" sh -c "grep -qF 'open the pull request as a draft (\`gh pr create --draft\`)' '$HERE/2026-12-08-worker-spec-template.md' && grep -qF 'Then mark it ready with \`gh pr ready\`' '$HERE/2026-12-08-worker-spec-template.md'"
+check "new-dec-1: the coordinator never merges a draft" has "$SKILLMD" 'Never merge a draft: leave it for a later round'
+check "new-dec-1: a draft at worker_done goes back to the same worker" has "$HERE/2026-12-12-coordinate-rare-cases.md" 'the pull request is still a draft, the section is missing'
 check "new-dec-1: the options table has the switch" has "$SKILLMD" '| `reviews <run id> [on\|off]` |'
 check "new-dec-1: the options table has a requested review" has "$SKILLMD" '| `review <pull request> [reviewers]` |'
 for phrase in '"turn off the reviews"' '"are reviews on?"' '"review this pull request"' '"run QA on #12"'; do

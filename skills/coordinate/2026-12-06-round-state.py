@@ -550,8 +550,8 @@ DEFAULT_REVIEWS = "on"
 REVIEWS_LINE = {
     "on": ("Worker reviews: on. Before the pull request, run your own reviews as the worker rules' "
            "\"Reviews before the pull request\" says."),
-    "off": ("Worker reviews: off by setting. Skip your own reviews and write \"Reviews: off by setting\" "
-            "in the pull request."),
+    "off": ("Worker reviews: off by setting. Skip your own reviews, open the pull request ready (not as a "
+            "draft) and write \"Reviews: off by setting\" in it."),
 }
 
 

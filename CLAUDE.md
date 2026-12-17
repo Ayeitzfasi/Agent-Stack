@@ -65,7 +65,7 @@ A session is a worker when its first prompt is an Orca orchestration Task, with 
 - When your change alters a fact the repo states in words (a count, a status, a step, a name), search the repo for the old wording. In a file on your list, replace the sentence that states it, never add a new one beside it; list each mention outside your list under "Open" in the pull request description.
 - It explains its changes in the pull request description: what changed, why, how it was checked, what each reviewer agent it ran ended with, and what is left open.
 - It ends every task with its spec's "Finish" list, the last step being `worker_done`. If it stops for any reason before that, it says why with orchestration `ask`.
-- It pushes its task branch, opens the pull request with `gh pr create` and stops after CI passes. The owner handles releases.
+- It pushes its task branch, opens the pull request with `gh pr create` (a draft while its own reviews run, then `gh pr ready`) and stops after CI passes. The owner handles releases.
 - The coordinator runs the task check and updates the shared queue and status at reconciliation. Workers record results in their own close-out.
 - The pull request and its `worker_done` report take the place of a handoff note, so a note is allowed but not required.
 - The safety rules below still apply.

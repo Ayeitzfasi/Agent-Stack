@@ -28,8 +28,9 @@ The change touches rules, hooks, agents, skills and code, so the size helper (`2
 | Targeted tests finished (they ran beside the reviews; the two long suites were stopped at the coordinator's word and left to CI) | 22:25:52 | 18:57 |
 | QA recheck of the fixes (they changed how the coordinator handles a sent-back pull request): PASS (5 notes), started 22:27:44 | 22:30:05 | 23:10 |
 | Notes from both rounds fixed and the affected tests run again | 22:30:46 | 23:51 |
-| Pull request opened | {{PR_OPEN}} | {{PR_SINCE}} |
-| GitHub checks done | {{CI_END}} | {{CI_SINCE}} |
+| Pull request opened, ready (before the early draft below) | 22:32:19 | 25:24 |
+| GitHub checks done, first run: every test shard passed in 2 to 5 minutes; the copied-code scan failed on 3 edited copies | 22:38:22 | 31:27 |
+| Early draft added (owner decision), copied-code fix, pull request back to draft for its reviews | {{DRAFT}} | — |
 
 What the comparison shows:
 
@@ -37,6 +38,14 @@ What the comparison shows:
 - **No waiting on reviews.** The reviews took no extra time, because the tests needed longer than the slowest reviewer (6.5 minutes against about 19). The builder fixed the notes with its context still loaded, after the tests had stopped reading the checkout.
 - **No second review round after opening.** Nothing blocked. One QA recheck ran before opening, because the fixes changed how the coordinator handles a sent-back pull request. The pull request then waits only for CI and the merge check, not for a review round. The before figure of about 54 minutes was for pull requests with more than one round.
 - One run is not a median. The coordinator can compare more runs as they come.
+
+## The early draft pull request (owner, 18 Dec 2026)
+
+This run opened its pull request only after the reviews, so GitHub's checks started 25 minutes after the build was done. The owner then decided the pull request opens as a draft as soon as the reviewers start (`gh pr create --draft`). GitHub's checks then run beside the reviews and the local tests. The worker fills in `## Reviews` and marks the pull request ready (`gh pr ready`) when the reviews are done, and sends `worker_done` only after that. The coordinator never merges a draft; `home-merge` refuses one. With reviews off, the pull request opens ready as before.
+
+On this run that would have moved the first CI result from 31 minutes after the build to about 7 (the reviewers started at 0:35 and the slowest shard took 5 minutes), and the copied-code failure would have been found beside the reviews.
+
+The change itself followed the new flow: the pull request went back to draft, the QA and security reviewers rechecked the draft and gate changes while CI ran, and then it was marked ready.
 
 ## The Codex proof (one tiny review)
 
