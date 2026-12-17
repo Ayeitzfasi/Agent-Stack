@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-17 · **Brief:** [BRIEF-session-243-codex-callers-path-fallback.md](./BRIEF-session-243-codex-callers-path-fallback.md) · **Branch:** `session-243-kit667-codex-callers-path-fallback`
 **Disposition:** **DONE**, not merged yet.
-**PR:** Pending
+**PR:** #25 — "Session 243: Require a safe Orca runtime and matching Codex proof"
 **Effort:** Not measured. No session totals available.
 
 ## What changed
