@@ -733,6 +733,8 @@ def write_file(path, data, mode):
 
 # ---------- the owner's Codex plugin install and refresh
 
+CODEX_RECEIPT = ".codex-marketplace-install.json"
+CODEX_RECEIPT_LIMIT = 4096
 CODEX_MARKET = "zeroe"
 CODEX_PLUGIN = "zeroe-agentic@" + CODEX_MARKET
 CODEX_STORE_PATHS = (Path(".tmp/marketplaces") / CODEX_MARKET,
@@ -759,7 +761,33 @@ def revision(root):
     return ""
 
 
-def digest(root, *, package=False, commit=None):
+def check_codex_receipt(path, marketplace, commit):
+    """Codex 0.178.0 writes this on Git upgrade. Never derive identity or HEAD from it."""
+    def unique(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError()
+        return fields
+
+    try:
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                    or info.st_mode & (0o111 | stat.S_IWOTH | 0o7000) or info.st_size > CODEX_RECEIPT_LIMIT):
+                raise ValueError()
+            data = stream.read(CODEX_RECEIPT_LIMIT + 1)
+        if (len(data) <= CODEX_RECEIPT_LIMIT and marketplace.get("ref") in (None, "main", "prod")
+                and marketplace.get("sparse_paths", []) == []
+                and json.loads(data.decode("utf-8"), object_pairs_hook=unique) == {
+                    "source_type": "git", "source": marketplace["source"],
+                    "ref_name": marketplace.get("ref"), "sparse_paths": [], "revision": commit}):
+            return
+    except (OSError, ValueError, RecursionError):
+        pass
+    raise Refused("Cannot verify the Codex Git marketplace receipt.")
+
+
+def digest(root, *, package=False, commit=None, marketplace=None):
     """Compare local copies including uncommitted files. Ignore tool housekeeping."""
     h = hashlib.sha256()
     tracked = {}
@@ -774,6 +802,12 @@ def digest(root, *, package=False, commit=None):
                 path = Path(folder) / name
                 if path.is_symlink() or not (path.is_dir() or path.is_file()):
                     raise Refused("The kit contains a link or special file.")
+            if commit and (CODEX_RECEIPT in files or CODEX_RECEIPT in dirs):
+                if (Path(folder) != root or CODEX_RECEIPT in tracked or CODEX_RECEIPT in dirs
+                        or not isinstance(marketplace, dict)):
+                    raise Refused("Unexpected Codex Git marketplace receipt.")
+                check_codex_receipt(root / CODEX_RECEIPT, marketplace, commit)
+                files.remove(CODEX_RECEIPT)
             if Path(folder) != root:
                 h.update(os.fsencode(Path(folder).relative_to(root)) + b"/\0")
         dirs[:] = sorted(d for d in dirs if d not in (".git", "__pycache__") or
@@ -818,7 +852,7 @@ def codex_source(config, *, enabled=True):
                 table = tables.setdefault(line, {})
             elif "=" in line:
                 key, value = line.split("=", 1)
-                if key.strip() in ("source", "ref", "source_type", "enabled"):
+                if key.strip() in ("source", "ref", "source_type", "enabled", "sparse_paths"):
                     table[key.strip()] = value.strip()
         if enabled and tables.get('[plugins."%s"]' % CODEX_PLUGIN, {}).get("enabled") != "true":
             return
@@ -941,7 +975,10 @@ def codex_store_paths(home):
 
 
 def codex_identity(config, *, enabled=True):
-    source = codex_source(config, enabled=enabled) if config.exists() else None
+    return marketplace_identity(codex_source(config, enabled=enabled)) if config.exists() else None
+
+
+def marketplace_identity(source):
     if not source:
         return None
     value = source["source"]
@@ -955,6 +992,15 @@ def codex_identity(config, *, enabled=True):
     return match[1], branch
 
 
+def codex_git_source(config, identity, *, enabled=True):
+    """Bind both stores to one checked configuration, including the exact Git URL."""
+    source = codex_source(config, enabled=enabled)
+    if not identity or marketplace_identity(source) != identity:
+        raise Refused("Codex marketplace source disagrees with its configuration.")
+    if identity[1]:
+        return {key: source[key] for key in ("source", "ref", "sparse_paths") if key in source}
+
+
 def codex_package(root, *, git_source):
     """Require the reviewed loader inputs as well as the whole source tree."""
     if root.is_symlink() or not root.is_dir() or (root / "plugin.json").exists():
@@ -962,7 +1008,7 @@ def codex_package(root, *, git_source):
     commit = revision(root) if git_source else None
     if git_source and not re.fullmatch("[a-f0-9]{40}", commit):
         raise Refused("Cannot verify the Codex kit revision.")
-    content = digest(root, package=True, commit=commit)
+    content = digest(root, package=True, commit=commit, marketplace=git_source)
     for name in (".codex-plugin/plugin.json", ".claude-plugin/plugin.json",
                  ".claude-plugin/marketplace.json", "hooks/hooks.json"):
         if (root / name).read_bytes() != (KIT / name).read_bytes():
@@ -1114,10 +1160,11 @@ def codex_install_transaction(binary, home, scratch, requested, ctx, rpc, stores
         identity = codex_refresh_marketplace(plugin, home, requested, ctx)
         repo, branch = identity
         source = catalog if branch else Path(repo)
-        if (codex_identity(config, enabled=False) != identity or source.resolve() != source
+        git_source = codex_git_source(config, identity, enabled=False)
+        if (source.resolve() != source
                 or cache in source.parents or source in (cache, *cache.parents)):
             raise Refused("The marketplace needs a separate, safe source folder.")
-        expected = codex_package(source, git_source=bool(branch))
+        expected = codex_package(source, git_source=git_source)
         if branch:
             remote = git("ls-remote", "--heads", "https://github.com/%s.git" % repo, "refs/heads/" + branch)
             if remote.split() != [expected[0], "refs/heads/" + branch]:
@@ -1135,12 +1182,12 @@ def codex_install_transaction(binary, home, scratch, requested, ctx, rpc, stores
             raise Refused("Codex did not list the expected kit as installed and enabled.")
         codex_keep_project_rules(rpc)
         if (codex_store_paths(home)[1:] != (catalog, cache)
-                or codex_cache(cache, git_source=bool(branch)) != expected):
+                or codex_cache(cache, git_source=git_source) != expected):
             raise Refused("Installed Codex content differs from its source.")
         if before != codex_inventory(rpc, scratch, cache):
             raise Refused("Other Codex hooks changed. Check the account and policy.")
-        if (codex_identity(config) != identity
-                or codex_package(source, git_source=bool(branch)) != expected):
+        if (codex_git_source(config, identity) != git_source
+                or codex_package(source, git_source=git_source) != expected):
             raise Refused("The installed Codex package or source changed during verification.")
         require_idle_codex()
         if verify:
