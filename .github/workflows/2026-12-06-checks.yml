@@ -18,6 +18,8 @@
 # waits for all of them and fails if any did not pass, so a pull request still shows one "checks"
 # result. One job running every test script took 11 to 14 minutes. The guard test alone took
 # about 5, so session 143 split it in two halves (GUARD_TEST_PART), each in a shard of its own.
+# The guard and its Codex adapter are kept but off (decision 115), so since session 246 (KIT-689)
+# the guard test and the adapter test run only when a file they read changes; see the tests step.
 
 name: Checks
 
@@ -219,9 +221,18 @@ jobs:
         # its parts add up to the whole run.
         # Only the last guard shard reads the current PR or verifies the pushed commit.
         # The comment verdicts use deterministic fixtures on both event types.
+        # The guard test and the Codex guard adapter test run only when the change touches a file
+        # in guard_inputs below (KIT-689): the guard, the adapter, their tests, what the guard
+        # sources or runs, and what the guard test reads. When the run cannot tell what changed
+        # (a push with no earlier commit, a missing commit, a checkout that is not a merge, a
+        # failed diff, another event), they run. When they are skipped, each shard still validates
+        # the map and runs its other scripts, and ends as success, and the shard that holds the
+        # guard test's last part runs the test's live read itself, so it still runs every time.
         env:
           GUARD_GH_TOKEN: ${{ github.token }}
           GUARD_PR: ${{ github.event.pull_request.number }}
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
           SHARD: ${{ matrix.shard }}
           SHARD_COUNT: ${{ strategy.job-total }}
           # One line per script: the shard, the script's path, and for the guard test its part.
@@ -252,6 +263,8 @@ jobs:
           # mine_part holds the part of each script in mine, or nothing for the whole script.
           # whole: scripts named without a part. parts: the guard test's parts.
           mine=() mine_part=() named=() whole=() parts=() shards=()
+          # live_shard: the shard that runs the guard test's live case, its last part or the whole.
+          live_shard=rest
           while read -r s p part extra; do
             [ -n "${s-}" ] || continue
             if [ -z "${p-}" ] || [ -n "${extra-}" ] || [ "$s" = rest ]; then
@@ -278,6 +291,7 @@ jobs:
             else
               whole+=("$p")
             fi
+            if [ "$p" = "$guard" ] && { [ -z "${part-}" ] || [ "${part%/*}" = "${part#*/}" ]; }; then live_shard=$s; fi
             in_list "$p" ${named[@]+"${named[@]}"} || named+=("$p")
             in_list "$s" ${shards[@]+"${shards[@]}"} || shards+=("$s")
             if [ "$s" = "$SHARD" ]; then mine+=("$p"); mine_part+=("${part-}"); fi
@@ -305,8 +319,87 @@ jobs:
           if [ "$SHARD" = rest ]; then
             for t in "${tests[@]}"; do in_list "$t" ${named[@]+"${named[@]}"} || mine+=("$t"); done
           fi
-          echo "Shard $SHARD runs ${#mine[@]} of the ${#tests[@]} test scripts."
+          # KIT-689: the guard's tests run only when the change touches one of their inputs.
+          guard_suite=(hooks/2026-12-06-test-guard.sh hooks/2026-12-15-test-codex-guard-adapter.sh)
+          guard_inputs=(
+            hooks/2026-12-06-guard-hard-rules.sh
+            hooks/2026-12-15-codex-guard-adapter.sh
+            hooks/2026-12-06-test-guard.sh
+            hooks/2026-12-15-test-codex-guard-adapter.sh
+            skills/coordinate/2026-12-06-workspace.sh
+            skills/coordinate/2026-12-11-profile.py
+            hooks/hooks.json
+            hooks/2026-12-06-core-rules.sh
+            hooks/2026-12-06-session-register.sh
+            hooks/pre-push
+          )
+          # A pull request's checkout is its merge with the base, so HEAD^1 is the base. A push to
+          # main is diffed from the commit before it. Anything else leaves base empty.
+          base="" run_guard=1 why=""
+          case "$EVENT_NAME" in
+            pull_request)
+              if git rev-parse -q --verify 'HEAD^2^{commit}' >/dev/null; then base=$(git rev-parse -q --verify 'HEAD^1^{commit}'); fi ;;
+            push)
+              if [[ "$PUSH_BEFORE" =~ ^[0-9a-f]{40}$ && ! "$PUSH_BEFORE" =~ ^0{40}$ ]] && git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then base=$PUSH_BEFORE; fi ;;
+          esac
+          if [ -z "$base" ]; then
+            why="this $EVENT_NAME run cannot tell what changed"
+          elif ! changed=$(git diff --no-renames --name-only "$base" HEAD); then
+            why="git diff against $base failed"
+          else
+            hits=()
+            while IFS= read -r f; do in_list "$f" "${guard_inputs[@]}" && hits+=("$f"); done <<< "$changed"
+            if [ "${#hits[@]}" -gt 0 ]; then why="the change touches ${hits[*]}"; else run_guard=0; fi
+          fi
+          live=0
+          if [ "$run_guard" -eq 1 ]; then
+            echo "Guard tests run here if this shard has them: $why."
+          else
+            echo "Guard tests skipped: no guard input changed against $base (KIT-689)."
+            keep=() keep_part=()
+            for ((i = 0; i < ${#mine[@]}; i++)); do
+              if in_list "${mine[$i]}" "${guard_suite[@]}"; then
+                echo "skipped, no guard input changed: ${mine[$i]}${mine_part[$i]:+ (part ${mine_part[$i]})}"
+                continue
+              fi
+              keep+=("${mine[$i]}"); keep_part+=("${mine_part[$i]-}")
+            done
+            mine=(${keep[@]+"${keep[@]}"}) mine_part=(${keep_part[@]+"${keep_part[@]}"})
+            [ "$SHARD" != "$live_shard" ] || live=1
+          fi
+          # live_read: the guard test's live case. It reads the event's pull request and its
+          # comment list, or the pushed commit, and never prints the response.
+          LIVE_NAME="read the current pull request or pushed commit from GitHub"
+          live_read() {
+            local repo=${GITHUB_REPOSITORY-} pr=${GUARD_PR-} sha=${GITHUB_SHA-} response
+            [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || return 1
+            if [[ "$pr" =~ ^[1-9][0-9]*$ ]]; then
+              response=$(GH_TOKEN="$GUARD_GH_TOKEN" gh pr view "$pr" --repo "$repo" --json number,headRefOid,comments 2>/dev/null) || return 1
+              jq -e --arg pr "$pr" '(.number | tostring) == $pr and
+                (.headRefOid | test("^[0-9a-f]{40}$")) and (.comments | type == "array")' <<< "$response" >/dev/null
+            elif [ -z "$pr" ] && [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+              response=$(GH_TOKEN="$GUARD_GH_TOKEN" gh api "repos/$repo/commits/$sha" --jq .sha 2>/dev/null) || return 1
+              [ "$response" = "$sha" ]
+            else
+              return 1
+            fi
+          }
+          total=$((${#mine[@]} + live))
+          live_note=""; [ "$live" -eq 0 ] || live_note=", and the guard test's live case"
+          echo "Shard $SHARD runs ${#mine[@]} of the ${#tests[@]} test scripts$live_note."
           failed=0
+          if [ "$live" -eq 1 ]; then
+            echo "::group::$LIVE_NAME"
+            if live_read; then
+              echo "OK    | $LIVE_NAME | verified"
+              echo "passed: $LIVE_NAME"
+            else
+              echo "WRONG | $LIVE_NAME | missing input, failed read or unexpected response"
+              echo "TEST FAILED: $guard (its live case, run by this step)"
+              failed=$((failed + 1))
+            fi
+            echo "::endgroup::"
+          fi
           for ((i = 0; i < ${#mine[@]}; i++)); do
             t=${mine[$i]} tp=${mine_part[$i]-}
             echo "::group::$t${tp:+ (part $tp)}"
@@ -327,10 +420,10 @@ jobs:
             fi
           done
           if [ "$failed" -gt 0 ]; then
-            echo "::error::$failed of ${#mine[@]} test scripts in shard $SHARD failed. Look for the TEST FAILED lines above."
+            echo "::error::$failed of $total checks in shard $SHARD failed. Look for the TEST FAILED lines above."
             exit 1
           fi
-          echo "All ${#mine[@]} test scripts in shard $SHARD passed."
+          echo "All $total checks in shard $SHARD passed."
 
   checks:
     # The one result a pull request shows, as the single job of this name did before session 141.
