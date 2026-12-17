@@ -1,8 +1,8 @@
 # Agent-Stack build status
 
-**Last updated** 17 December 2026 (reconciled session 242, merge 05d42b8).
+**Last updated** 17 December 2026 (reconciled sessions 243 and 244, merges cd2a9e0 and a093ce0).
 
-On `main`, Codex gets the 26 shared skills with no Zeroe hooks. Claude Code keeps its four hooks. The host that owns the Codex chat has yet to prove a completed turn.
+On `main`, coordinator tools select only Orca’s copy of Codex automatically. The hook check explains when Claude Code calls Orca and what to review before approval.
 
 This is a public repository. There is no licence and no release yet. Anyone can read it. Check that you have permission before using or sharing the code.
 
@@ -32,7 +32,9 @@ On 16 December the owner confirmed that the second Mac has both bots and the kit
 | Codex skills package | Current | [Session 240](briefs/SESSION-240-close-out.md) | Merged as PR #21, merge commit 232607a. The [manifest](../.codex-plugin/plugin.json) selects skills only. Confined discovery passed 18 checks. Setup and update tested repair at the same revision and rollback with simulated writes. Older readers can still load four hooks. Activation remains unproved. |
 | Offline turn checker | Current | [Session 241](briefs/SESSION-241-close-out.md) | Merged as PR #20, merge commit bc9c3c7. All 130 synthetic cases passed. CI does not discover this suite. The [checker](testing/2026-12-17-codex-turn.md) needs a complete export that the owning host has yet to supply. |
 | Git marketplace receipts | Current | [Session 242](briefs/SESSION-242-close-out.md) | Merged as PR #22, merge commit 05d42b8. Setup and update validate generated receipts before comparing Git trees. Temporary repositories passed 153 setup and 130 updater checks. Discovery was confined. Live fetch, upgrade and rollback remain untested. |
+| Codex runtime and legacy routing | Current | [Session 243](briefs/SESSION-243-close-out.md) | Merged as PR #25, merge commit cd2a9e0. If a safe Orca copy is missing, the tools stop and explain how to restore it. Legacy routing checks the saved path and version. Usage (622), handoff (148), review (430) and policy (553) checks passed. No live session ran. Repeat the live checks after upgrades because a replacement at the same path and version can go undetected. |
+| Orca hook review | Current | [Session 244](briefs/SESSION-244-close-out.md) | Merged as PR #23, merge commit a093ce0. All 133 checks passed. A read-only comparison on this Mac showed one group of 16 hooks with the destination warning and review instructions. Neither the destination nor approval was verified. |
 
-On 17 December the owner allowed Codex workers for this reconciliation, the caller checks and the Orca hook wording (OQ-886). [KIT-674](../KIT_OPEN_ITEMS.md#one-bot-per-project) stays open. Skills-only Codex relies on written startup rules, separate recovery checks and local and CI copy scans. It lacks automatic interruption detection and usage attribution from the session register.
+Codex gets the 26 shared skills with no Zeroe hooks. Claude Code keeps all four. The workers authorised under OQ-886 finished, but [KIT-674](../KIT_OPEN_ITEMS.md#one-bot-per-project) still requires evidence of a completed turn from the host that owns the chat. Skills-only Codex relies on written startup rules, separate recovery checks and local and CI copy scans. It lacks automatic interruption detection and usage attribution from the session register.
 
 The [work queue](../KIT_OPEN_ITEMS.md) tracks the project bots, repository creation, the owner’s first pushes and the remaining checks before and after release. New session records belong in the [journal](briefs/). Earlier sessions and their merge history stay in the archive.
