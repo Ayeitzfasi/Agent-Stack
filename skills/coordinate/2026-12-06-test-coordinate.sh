@@ -512,7 +512,7 @@ ZEROE_AGENTIC_DIR="$TMP/profile-mode" python3 -I "$STATE_PY" init mode_run2 --re
 check "modes: with no --mode, init takes the profile's loop.mode" is "$(ZEROE_AGENTIC_DIR="$TMP/profile-mode" python3 -I "$STATE_PY" get mode_run2 settings.loop_mode)" thorough
 printf '{"loop": {"mode": "sometimes"}}\n' > "$TMP/profile-mode/profile.json"
 check "modes: the profile refuses a loop.mode that is not fast or thorough, and fast holds" is "$(ZEROE_AGENTIC_DIR="$TMP/profile-mode" python3 -I "$HERE/2026-12-11-profile.py" get loop.mode)" fast
-# new-dec-1: the worker reviews switch, on by default, set at init or from the profile.
+# decision 122: the worker reviews switch, on by default, set at init or from the profile.
 check "worker reviews: init turns them on by default" is "$(rs get "$RUN" settings.worker_reviews)" on
 rs init rev_run --repo "$REPO" --repo-path "$TMP/w/repo" --reviews off >/dev/null 2>&1
 check "worker reviews: init --reviews off is taken" is "$(rs get rev_run settings.worker_reviews)" off
@@ -742,7 +742,7 @@ fspec=$("$REAL_JQ" -r '.worker_spec_file' "$TMP/wspec.json")
 check "worker-spec X13: writes specs/worker/fix-<file>" is "$fspec" "$SD/specs/worker/fix-fix-farewell.md"
 check "worker-spec X13: the fix spec comes first" is "$(head -n 1 "$fspec")" "Fix round 1: Add the farewell file"
 check "worker-spec X13: then the worker rules" has "$fspec" "# Worker rules"
-# new-dec-1: each spec carries the switch's value when it was written, so a running task keeps it.
+# decision 122: each spec carries the switch's value when it was written, so a running task keeps it.
 check "worker reviews: ready's spec says reviews are on" has "$wspec" "Worker reviews: on."
 check "worker reviews: ready reports the value" is "$("$REAL_JQ" -r '.start[0].worker_reviews' "$TMP/ready.json")" on
 check "worker reviews: the line comes before the worker rules" sh -c "[ \$(grep -n '^Worker reviews: ' '$wspec' | cut -d: -f1) -lt \$(grep -n '^# Worker rules\$' '$wspec' | cut -d: -f1) ]"
@@ -1813,32 +1813,32 @@ check "own review: --reports needs --head" sh -c "printf 'x.md\n' | python3 -I '
 check "decision 115: reviews on request" has "$SKILLMD" 'Skip this step unless the owner or coordinator asks'
 check "decision 115: no PASS gate" has "$SKILLMD" 'PASS comment or saved verdict never authorizes a merge'
 check "decision 115: requested reviews still run" has "$ROOT/bots/2026-12-06-worker-rules.md" 'Run a requested review when the owner or coordinator asks'
-# new-dec-1: the building agent runs its own reviews; one full statement, the coordinator reads it.
+# decision 122: the building agent runs its own reviews; one full statement, the coordinator reads it.
 WR="$ROOT/bots/2026-12-06-worker-rules.md"
-check "new-dec-1: the worker rules hold the one full statement" has "$WR" 'This is the one full statement of the review rule (decision new-dec-1).'
-check "new-dec-1: reviewers start together, in the background, while the tests run" has "$WR" 'Start them together, in the background, while your tests run.'
-check "new-dec-1: the size helper picks the reviewers, no second path list" has "$WR" 'skills/coordinate/2026-12-12-review-size.py" --diff "$T/diff.patch" --checkout .'
-check "new-dec-1: Codex reviews through the read-only adapter" has "$WR" 'skills/coordinate/2026-12-15-codex-reviewer.sh" <reviewer> <model> <effort> 900'
-check "new-dec-1: at most two recheck rounds" has "$WR" 'At most two recheck rounds.'
-check "new-dec-1: a review that did not run is never a pass" has "$WR" 'A review that did not run is `not run` with its reason, never a pass.'
-check "new-dec-1: a PASS never authorizes a merge" has "$WR" 'A `PASS` never authorizes a merge'
-check "new-dec-1: reviewers take no worker slot" has "$WR" 'they take no worker slot'
-check "new-dec-1: the pull request reports them under ## Reviews" has "$HERE/2026-12-08-worker-spec-template.md" 'its `## Reviews` section'
-check "new-dec-1: the coordinator reads ## Reviews at worker_done" has "$SKILLMD" "read the worker's \`## Reviews\` section"
-check "new-dec-1: a missing section goes back to the same worker" has "$HERE/2026-12-12-coordinate-rare-cases.md" '# Step d.1. A pull request without its own reviews'
-check "new-dec-1: the coordinator never starts a second set" has "$HERE/2026-12-12-coordinate-rare-cases.md" 'Never start a second set of reviewers for it.'
-check "new-dec-1: the worker opens a draft while its reviews run" has "$WR" 'Then push and open the pull request as a draft, `gh pr create --draft`'
-check "new-dec-1: the worker marks it ready before worker_done" has "$WR" 'Then mark it ready with `gh pr ready`. Send `worker_done` only after it is ready'
-check "new-dec-1: with reviews off the pull request opens ready" has "$WR" 'open the pull request ready (not as a draft)'
-check "new-dec-1: the spec's Finish opens the draft and marks it ready" sh -c "grep -qF 'open the pull request as a draft (\`gh pr create --draft\`)' '$HERE/2026-12-08-worker-spec-template.md' && grep -qF 'Then mark it ready with \`gh pr ready\`' '$HERE/2026-12-08-worker-spec-template.md'"
-check "new-dec-1: the coordinator never merges a draft" has "$SKILLMD" 'Never merge a draft: leave it for a later round'
-check "new-dec-1: a draft at worker_done goes back to the same worker" has "$HERE/2026-12-12-coordinate-rare-cases.md" 'the pull request is still a draft, the section is missing'
-check "new-dec-1: the options table has the switch" has "$SKILLMD" '| `reviews <run id> [on\|off]` |'
-check "new-dec-1: the options table has a requested review" has "$SKILLMD" '| `review <pull request> [reviewers]` |'
+check "decision 122: the worker rules hold the one full statement" has "$WR" 'This is the one full statement of the review rule (decision 122).'
+check "decision 122: reviewers start together, in the background, while the tests run" has "$WR" 'Start them together, in the background, while your tests run.'
+check "decision 122: the size helper picks the reviewers, no second path list" has "$WR" 'skills/coordinate/2026-12-12-review-size.py" --diff "$T/diff.patch" --checkout .'
+check "decision 122: Codex reviews through the read-only adapter" has "$WR" 'skills/coordinate/2026-12-15-codex-reviewer.sh" <reviewer> <model> <effort> 900'
+check "decision 122: at most two recheck rounds" has "$WR" 'At most two recheck rounds.'
+check "decision 122: a review that did not run is never a pass" has "$WR" 'A review that did not run is `not run` with its reason, never a pass.'
+check "decision 122: a PASS never authorizes a merge" has "$WR" 'A `PASS` never authorizes a merge'
+check "decision 122: reviewers take no worker slot" has "$WR" 'they take no worker slot'
+check "decision 122: the pull request reports them under ## Reviews" has "$HERE/2026-12-08-worker-spec-template.md" 'its `## Reviews` section'
+check "decision 122: the coordinator reads ## Reviews at worker_done" has "$SKILLMD" "read the worker's \`## Reviews\` section"
+check "decision 122: a missing section goes back to the same worker" has "$HERE/2026-12-12-coordinate-rare-cases.md" '# Step d.1. A pull request without its own reviews'
+check "decision 122: the coordinator never starts a second set" has "$HERE/2026-12-12-coordinate-rare-cases.md" 'Never start a second set of reviewers for it.'
+check "decision 122: the worker opens a draft while its reviews run" has "$WR" 'Then push and open the pull request as a draft, `gh pr create --draft`'
+check "decision 122: the worker marks it ready before worker_done" has "$WR" 'Then mark it ready with `gh pr ready`. Send `worker_done` only after it is ready'
+check "decision 122: with reviews off the pull request opens ready" has "$WR" 'open the pull request ready (not as a draft)'
+check "decision 122: the spec's Finish opens the draft and marks it ready" sh -c "grep -qF 'open the pull request as a draft (\`gh pr create --draft\`)' '$HERE/2026-12-08-worker-spec-template.md' && grep -qF 'Then mark it ready with \`gh pr ready\`' '$HERE/2026-12-08-worker-spec-template.md'"
+check "decision 122: the coordinator never merges a draft" has "$SKILLMD" 'Never merge a draft: leave it for a later round'
+check "decision 122: a draft at worker_done goes back to the same worker" has "$HERE/2026-12-12-coordinate-rare-cases.md" 'the pull request is still a draft, the section is missing'
+check "decision 122: the options table has the switch" has "$SKILLMD" '| `reviews <run id> [on\|off]` |'
+check "decision 122: the options table has a requested review" has "$SKILLMD" '| `review <pull request> [reviewers]` |'
 for phrase in '"turn off the reviews"' '"are reviews on?"' '"review this pull request"' '"run QA on #12"'; do
-  check "new-dec-1: the description answers $phrase" sh -c "sed -n 's/^description: //p' '$SKILLMD' | grep -qF '$phrase'"
+  check "decision 122: the description answers $phrase" sh -c "sed -n 's/^description: //p' '$SKILLMD' | grep -qF '$phrase'"
 done
-check "new-dec-1: the description fits the 1024-character limit" sh -c "[ \$(sed -n 's/^description: //p' '$SKILLMD' | tr -d '\n' | wc -c) -le 1024 ]"
+check "decision 122: the description fits the 1024-character limit" sh -c "[ \$(sed -n 's/^description: //p' '$SKILLMD' | tr -d '\n' | wc -c) -le 1024 ]"
 check "decision 115: green head in shared rules" has "$ROOT/CLAUDE.md" 'at least one GitHub check succeeds on that head and every other check succeeds or is skipped'
 
 # ---------------------------------------------------------------- run-checks
@@ -4134,8 +4134,8 @@ check "115: green head and merge commit" decision_has 115 "wait for CI" "fix fai
 check "116: one bound coordinator per project" decision_has 116 "One shared orchestrator" "one chat" "one bound" "per project"
 check "117: start flags preserve hooks and owner approvals" decision_has 117 "--dangerously-bypass-approvals-and-sandbox" "--dangerously-skip-permissions" "hooks on" "reviewers read-only" "owner answers trust"
 check "118: one owner question on the project item" decision_has 118 "Share routing only" "Only the orchestrator asks once on the project item" "resumes on reply"
-check "119: standards, own reviews and requested reviews" decision_has 119 "security, QA and design" "proof in the pull request" "runs its own reviews before the pull request under new-dec-1" "including at release"
-check "new-dec-1: the decisions log has the row" sh -c "grep -q '^| new-dec-1 | The agent that builds a change runs its own independent reviews before its pull request is ready' '$DECS'"
+check "119: standards, own reviews and requested reviews" decision_has 119 "security, QA and design" "proof in the pull request" "runs its own reviews before the pull request under decision 122" "including at release"
+check "decision 122: the decisions log has the row" sh -c "grep -q '^| 122 | The agent that builds a change runs its own independent reviews before its pull request is ready' '$DECS'"
 check "Ledger parses the full decisions table and ignores unrelated numbers" python3 -I - "$ROOT" "$DECS" <<'PY'
 import pathlib, re, runpy, sys
 text = pathlib.Path(sys.argv[2]).read_text()

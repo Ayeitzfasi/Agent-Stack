@@ -466,7 +466,7 @@ class Home(unittest.TestCase):
         self.assertEqual(self.count("merge"), 0)
 
     def test_draft_is_held(self):
-        # new-dec-1: the worker opens its pull request as a draft while its own reviews run.
+        # decision 122: the worker opens its pull request as a draft while its own reviews run.
         merge = self.prepare_merge()
         write([dict(name="tests", state="SUCCESS", bucket="pass")], STUB / "pr-14.checks.json")
         for draft in (True, None, "false"):

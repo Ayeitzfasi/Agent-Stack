@@ -23,7 +23,7 @@ See the [work queue](../KIT_OPEN_ITEMS.md) for priority and remaining checks.
 
 Step 1b is the first step that builds anything: the front end on made-up data, reviewed with the client and refined, before the data model, the integrations and the back end.
 
-The coordinator uses the lessons helper in coordinate step f for recurring findings from requested reviews. The worker reports its own reviews under `## Reviews` ([worker rules](../bots/2026-12-06-worker-rules.md), "Reviews before the pull request", decision new-dec-1). It reports its test and skill evaluation results in the pull request. Event rows await the context graph.
+The coordinator uses the lessons helper in coordinate step f for recurring findings from requested reviews. The worker reports its own reviews under `## Reviews` ([worker rules](../bots/2026-12-06-worker-rules.md), "Reviews before the pull request", decision 122). It reports its test and skill evaluation results in the pull request. Event rows await the context graph.
 
 Workers and coordinators may open or refresh one release pull request from `main` into `prod`. Only a person merges it. Agents never merge it, enable auto-merge, push to `prod` or deploy. Only legacy terminal rounds prepare a release link. Home leaves releases to the owner.
 

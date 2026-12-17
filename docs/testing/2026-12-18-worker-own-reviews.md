@@ -1,6 +1,6 @@
 # Building agents run their own reviews: first timed run
 
-Date: 18 Dec 2026. Session 245 (KIT-688), decision new-dec-1. All times are UTC, taken from this Mac's clock as each step happened.
+Date: 18 Dec 2026. Session 245 (KIT-688), decision 122. All times are UTC, taken from this Mac's clock as each step happened.
 
 This note times the new flow ([worker rules](../../bots/2026-12-06-worker-rules.md), "Reviews before the pull request") on the change that brought it in. It also records the one tiny review that showed a Codex worker can start an independent read-only reviewer.
 

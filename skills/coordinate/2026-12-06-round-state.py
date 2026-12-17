@@ -25,7 +25,7 @@ Commands (each prints JSON or one plain line, and says what went wrong on stderr
                                         --reviews to the profile's loop.workerReviews, else on
   set-mode <run> fast|thorough          switch the loop mode (decision 103): writes loop_mode and
                                         its model, effort, and review_beside_ci
-  reviews <run> [on|off]                print settings.worker_reviews, or set it (new-dec-1): whether a
+  reviews <run> [on|off]                print settings.worker_reviews, or set it (decision 122): whether a
                                         building worker runs its own reviews before its pull request.
                                         A run made before it reads on. ready and worker-spec put the
                                         value into each spec they write, so a running task keeps its own
@@ -494,7 +494,7 @@ def limits_of(st):
 # The two loop modes (decision 103, the owner, 12 Dec 2026). One setting, settings.loop_mode, holds the
 # mode; each piece reads the values below from the state instead of a fixed number. The safety
 # rules are the same in both. Building workers review their own change before the pull request
-# (new-dec-1, settings.worker_reviews below). CI and merge-check govern merges.
+# (decision 122, settings.worker_reviews below). CI and merge-check govern merges.
 #   fast      requested review beside CI, medium effort, short Ledger.
 #   thorough  requested review after CI, high effort, full Ledger.
 # Preserve the legacy role in state. The review runner resolves codex_review itself.
@@ -542,7 +542,7 @@ def profile_loop_mode():
     return profile_choice("loop.mode", MODES, DEFAULT_MODE)
 
 
-# The worker reviews switch (new-dec-1, the owner, 18 Dec 2026). One setting, settings.worker_reviews,
+# The worker reviews switch (decision 122, the owner, 18 Dec 2026). One setting, settings.worker_reviews,
 # on or off: whether a building worker runs its own reviews before its pull request. On when the
 # run and the profile say nothing. Requested reviews and the merge rules do not depend on it.
 REVIEW_SWITCH = ("on", "off")
@@ -631,7 +631,7 @@ def cmd_init(a):
             # The loop mode (decision 103) and its values: model, effort,
             # review_beside_ci. set-mode changes them together later.
             **mode_vals,
-            # Whether building workers run their own reviews (new-dec-1); reviews changes it.
+            # Whether building workers run their own reviews (decision 122); reviews changes it.
             "worker_reviews": reviews,
         },
         "cursor": 0,
@@ -1264,7 +1264,7 @@ def worker_rules(st):
 def write_worker_spec(d, name, body, rules, reviews):
     """The spec file a worker gets: the spec, the worker reviews line, then the worker rules, in
     specs/worker/. The line carries the run's switch as it is now, so a later change of the switch
-    leaves a task already started as it was (new-dec-1). Kept apart
+    leaves a task already started as it was (decision 122). Kept apart
     from specs/<name>, which run-checks reads the check commands from, so no line of the rules
     (its code block above all) is ever taken for a check command."""
     folder = d / "specs" / "worker"

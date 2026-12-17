@@ -34,7 +34,7 @@ Include one short table in the pull request. Cover only what the task touches. F
 
 # Reviews before the pull request
 
-This is the one full statement of the review rule (decision new-dec-1). Other files point here.
+This is the one full statement of the review rule (decision 122). Other files point here.
 
 The agent that builds a change runs its own independent reviews before its pull request is ready, and fixes what they find. The pull request opens early, as a draft, so GitHub's checks run beside the reviews and tests (the owner, 18 Dec 2026). That is every Orca worker, a fix worker and a hands-on session that builds a change. These reviewers are part of every task, so they are the helpers the task asks for. They run inside your session: they take no worker slot, and a review waiting in one worker never holds another worker's start or merge. Existing limits on workers, memory and plan usage stay as they are.
 

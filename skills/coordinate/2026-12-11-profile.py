@@ -47,7 +47,7 @@ Settings, defaults and the kit's hard limits (docs/2026-12-11-kit-map.md, sectio
                                                        with round-state.py set-mode
   loop.workerReviews            on                     on or off: whether building workers run their
                                                        own reviews before the pull request
-                                                       (new-dec-1), for a new run and for a
+                                                       (decision 122), for a new run and for a
                                                        hands-on session outside a run; a run changes
                                                        it with round-state.py reviews
   confluence                    unset: no repo's pages are synced after a merge (KIT-106)
@@ -133,7 +133,7 @@ DEFAULTS = {
     "credits.reserveUsd": None,  # None: no credits are ever spent
     "design.skill": "super-designer",
     "loop.mode": "fast",         # decision 103: fast or thorough, the mode a new run starts in
-    "loop.workerReviews": "on",  # new-dec-1: whether building workers run their own reviews
+    "loop.workerReviews": "on",  # decision 122: whether building workers run their own reviews
     "confluence": None,         # None: no repo's Confluence pages are synced (KIT-106)
     "tracker": None,            # None: no tracker, work enters from a PRD only (KIT-199)
     "design_library": None,     # None: no library set, so design-system create and update stop before the PR
