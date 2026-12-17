@@ -1,12 +1,12 @@
 # Agent-Stack build status
 
-**Last updated** 17 December 2026 (reconciled sessions 243 and 244, merges cd2a9e0 and a093ce0).
+**Last updated** 18 December 2026 (reconciled sessions 245, 246 and 247, merges 4789c20, 693e96d and 71ac294).
 
-On `main`, coordinator tools select only Orca’s copy of Codex automatically. The hook check explains when Claude Code calls Orca and what to review before approval.
+On `main`, building agents run independent reviews while pull requests are drafts, CI selects guard tests by changed file, and the README and plugin descriptions explain the one-bot-per-project model.
 
 This is a public repository. There is no licence and no release yet. Anyone can read it. Check that you have permission before using or sharing the code.
 
-The kit also includes four optional reviewers, a starter project and the Ledger. New projects can request one bot in a private Home chat. Existing bots and managers stay in place until a verified handover. The [loop](2026-12-06-agentic-loop.md) covers discovery through checked merges and human release. The earlier two-project repeat and Knowledge check used the source setup.
+The kit includes four reviewers, a starter project and the Ledger. The building agent runs the applicable reviewers before marking its pull request ready and on request. Automatic reviews are on by default and can be switched off per run. New projects can request one bot in a private Home chat. Existing bots and managers stay in place until a verified handover. The [loop](2026-12-06-agentic-loop.md) covers discovery through checked merges and human release. The earlier two-project repeat and Knowledge check used the source setup.
 
 On 16 December the owner confirmed that the second Mac has both bots and the kit in Claude Code and Codex. One notification test produced exactly one alert. Tailscale and Orca connect both ways, and the phone lists both Macs over mobile data. GitHub blocked checks for an existing private project over a failed payment or a spending limit. Only the owner can clear that block.
 
@@ -34,6 +34,9 @@ On 16 December the owner confirmed that the second Mac has both bots and the kit
 | Git marketplace receipts | Current | [Session 242](briefs/SESSION-242-close-out.md) | Merged as PR #22, merge commit 05d42b8. Setup and update validate generated receipts before comparing Git trees. Temporary repositories passed 153 setup and 130 updater checks. Discovery was confined. Live fetch, upgrade and rollback remain untested. |
 | Codex runtime and legacy routing | Current | [Session 243](briefs/SESSION-243-close-out.md) | Merged as PR #25, merge commit cd2a9e0. If a safe Orca copy is missing, the tools stop and explain how to restore it. Legacy routing checks the saved path and version. Usage (622), handoff (148), review (430) and policy (553) checks passed. No live session ran. Repeat the live checks after upgrades because a replacement at the same path and version can go undetected. |
 | Orca hook review | Current | [Session 244](briefs/SESSION-244-close-out.md) | Merged as PR #23, merge commit a093ce0. All 133 checks passed. A read-only comparison on this Mac showed one group of 16 hooks with the destination warning and review instructions. Neither the destination nor approval was verified. |
+| Building agents’ reviews | Current | [Session 245](briefs/SESSION-245-close-out.md) | Merged as PR #27, merge commit 4789c20. Under decision 122, the builder runs read-only reviews alongside tests. Home holds drafts. All 25 Home tests passed. The [timed trial](testing/2026-12-18-worker-own-reviews.md) included one short Codex review. Local guard and coordinate runs were partial and skill evaluations were incomplete. |
+| CI checks | Current | [Session 246](briefs/SESSION-246-close-out.md) | Merged as PR #29, merge commit 693e96d. CI runs the guard and adapter tests when any of ten inputs change or the diff is uncertain. The live read runs every time. Seven dry runs passed. The guard suites did not run locally. |
+| README and plugin descriptions | Current | [Session 247](briefs/SESSION-247-close-out.md) | Merged as PR #30, merge commit 71ac294. The descriptions match the GitHub About text. The [README](../README.md) explains one project bot and the builder’s reviews. JSON validation and 18 package checks passed. The charts were reviewed without local rendering. Chart 2 places close-out at readiness while the worker rules say to close before opening the pull request. |
 
 Codex gets the 26 shared skills with no Zeroe hooks. Claude Code keeps all four. The workers authorised under OQ-886 finished, but [KIT-674](../KIT_OPEN_ITEMS.md#one-bot-per-project) still requires evidence of a completed turn from the host that owns the chat. Skills-only Codex relies on written startup rules, separate recovery checks and local and CI copy scans. It lacks automatic interruption detection and usage attribution from the session register.
 
