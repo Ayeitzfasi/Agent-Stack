@@ -4,10 +4,11 @@
 # so they hold in repos whose CLAUDE.md lacks them (adopted repos, folders with no CLAUDE.md).
 # Prints SessionStart JSON. Needs only /usr/bin/jq.
 
+# jscpd:ignore-start: the core rules are one exact text, copied word for word where agents load them; the tests check parity.
 IFS= read -r -d '' RULES <<'TEXT'
 Zeroe core rules (zeroe-agentic plugin):
 1. Pull requests are the normal route into main because CI runs there. Direct pushes to main are allowed. Never push to prod.
-2. Workers stop at their open pull request. The coordinator runs merge-check.sh before each merge and uses a merge commit with --match-head-commit <full sha> when at least one GitHub check succeeds on that head and every other check succeeds or is skipped. The owner handles anything the merge check routes to them. The owner or coordinator can request a review.
+2. Workers stop at their open pull request. The coordinator runs merge-check.sh before each merge and uses a merge commit with --match-head-commit <full sha> when at least one GitHub check succeeds on that head and every other check succeeds or is skipped. The owner handles anything the merge check routes to them. The building agent runs its own reviews before the pull request, and the owner or coordinator can request more. No review authorizes a merge.
 3. Workers and coordinators may open or refresh one release pull request from main into prod. Only a person merges it. Agents never merge it, enable auto-merge, push to prod or deploy. Never change a real database.
 4. Never store a secret in a repo: no passwords, keys or tokens.
 5. If you don't know, ask. Never guess. In the loop, rule 7 says which questions you decide instead.
@@ -16,6 +17,7 @@ Zeroe core rules (zeroe-agentic plugin):
 8. In a repo with no coordinator run, a hands-on session merges its own finished pull requests into main without asking again. Merge a pull request you did not open only if the owner asks. If the owner says to wait or not to merge, wait. Before merging, check the current head. At least one GitHub check must succeed on it and every other check must succeed or be skipped. Use a merge commit with --match-head-commit <full sha>. The loop alone uses merge-check.sh. Do not run it here or treat "no run records this repo" as a refusal. Only a person merges changes to .github/workflows/ or to deploy or release scripts. If a push to main goes live, leave all merges in that repo to a person. Merging into main there is a release. You may open or refresh the one release pull request from main into prod. Only a person merges it. Never enable auto-merge, push to prod or deploy. Client repos stay read-only. This rule grants no write access. If the repo has a coordinator run, rule 2 applies and only the coordinator merges.
 Keep installed hooks, plugins and managed settings active. Never use sudo, force-push or rewrite shared history. Client repos are read-only. Show the owner what will change and ask before deleting or overwriting anyone's files. Get the owner's approval for changes outside the repository or the run's state folder. Use Orca orchestration to message other agents. Keep the Ledger where in use. Confluence sync is opt-in.
 TEXT
+# jscpd:ignore-end
 RULES=${RULES%$'\n'}   # read keeps the last newline; the text ends with the last rule
 
 # Until /zeroe-start has run once on this Mac, one line suggests it (decision 89, KIT-195).

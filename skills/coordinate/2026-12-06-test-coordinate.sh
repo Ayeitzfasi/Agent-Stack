@@ -298,7 +298,7 @@ pr_json() {  # number base head-branch head-sha changed-count [state] [title]
     --arg state "${6:-OPEN}" --arg title "${7:-Made-up change $1}" \
     '{number: $n, url: ("https://github.com/Example/demo-repo/pull/" + ($n|tostring)), state: $state,
       baseRefName: $base, headRefName: $head, headRefOid: $sha, changedFiles: $c, title: $title,
-      isCrossRepository: false, body: ("What changed: made-up change " + ($n|tostring) + ".")}' \
+      isCrossRepository: false, isDraft: false, body: ("What changed: made-up change " + ($n|tostring) + ".")}' \
     > "$WORLD/stub/pr-$1.json"
 }
 
@@ -512,6 +512,23 @@ ZEROE_AGENTIC_DIR="$TMP/profile-mode" python3 -I "$STATE_PY" init mode_run2 --re
 check "modes: with no --mode, init takes the profile's loop.mode" is "$(ZEROE_AGENTIC_DIR="$TMP/profile-mode" python3 -I "$STATE_PY" get mode_run2 settings.loop_mode)" thorough
 printf '{"loop": {"mode": "sometimes"}}\n' > "$TMP/profile-mode/profile.json"
 check "modes: the profile refuses a loop.mode that is not fast or thorough, and fast holds" is "$(ZEROE_AGENTIC_DIR="$TMP/profile-mode" python3 -I "$HERE/2026-12-11-profile.py" get loop.mode)" fast
+# decision 122: the worker reviews switch, on by default, set at init or from the profile.
+check "worker reviews: init turns them on by default" is "$(rs get "$RUN" settings.worker_reviews)" on
+rs init rev_run --repo "$REPO" --repo-path "$TMP/w/repo" --reviews off >/dev/null 2>&1
+check "worker reviews: init --reviews off is taken" is "$(rs get rev_run settings.worker_reviews)" off
+python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); del s["settings"]["worker_reviews"]; json.dump(s, open(p,"w"))' "$ZEROE_AGENTIC_DIR/coordinator/rev_run/state.json"
+check "worker reviews: a run made before the switch reads on" is "$(rs reviews rev_run | "$REAL_JQ" -r .worker_reviews)" on
+rs init rev_bad --repo "$REPO" --repo-path "$TMP/w/repo" --reviews maybe >/dev/null 2>&1; rc=$?
+check "worker reviews: init refuses --reviews that is not on or off (exit 2), and makes no run" sh -c "[ $rc = 2 ] && [ ! -e '$ZEROE_AGENTIC_DIR/coordinator/rev_bad' ]"
+rm -rf "$ZEROE_AGENTIC_DIR/coordinator/rev_run"
+printf '{"loop": {"workerReviews": "off"}}\n' > "$TMP/profile-mode/profile.json"
+ZEROE_AGENTIC_DIR="$TMP/profile-mode" python3 -I "$STATE_PY" init rev_run2 --repo "$REPO" --repo-path "$TMP/w/repo" >/dev/null 2>&1
+check "worker reviews: with no --reviews, init takes the profile's loop.workerReviews" is "$(ZEROE_AGENTIC_DIR="$TMP/profile-mode" python3 -I "$STATE_PY" get rev_run2 settings.worker_reviews)" off
+check "worker reviews: the profile gives off to a hands-on session" is "$(ZEROE_AGENTIC_DIR="$TMP/profile-mode" python3 -I "$HERE/2026-12-11-profile.py" get loop.workerReviews)" off
+printf '{"loop": {"workerReviews": "sometimes"}}\n' > "$TMP/profile-mode/profile.json"
+check "worker reviews: the profile refuses a value that is not on or off, and on holds" is "$(ZEROE_AGENTIC_DIR="$TMP/profile-mode" python3 -I "$HERE/2026-12-11-profile.py" get loop.workerReviews)" on
+printf '{}\n' > "$TMP/profile-mode/profile.json"
+check "worker reviews: with nothing in the profile, reviews are on" is "$(ZEROE_AGENTIC_DIR="$TMP/profile-mode" python3 -I "$HERE/2026-12-11-profile.py" get loop.workerReviews)" on
 # The modes' detail lives in a reference file (KIT-259, W0-16); SKILL.md keeps the settings a round reads.
 check "modes file: 2026-12-13-coordinate-modes.md exists" test -f "$CMODES"
 check "modes file: SKILL.md lists it under Reference files and points at it from step d" \
@@ -725,6 +742,22 @@ fspec=$("$REAL_JQ" -r '.worker_spec_file' "$TMP/wspec.json")
 check "worker-spec X13: writes specs/worker/fix-<file>" is "$fspec" "$SD/specs/worker/fix-fix-farewell.md"
 check "worker-spec X13: the fix spec comes first" is "$(head -n 1 "$fspec")" "Fix round 1: Add the farewell file"
 check "worker-spec X13: then the worker rules" has "$fspec" "# Worker rules"
+# decision 122: each spec carries the switch's value when it was written, so a running task keeps it.
+check "worker reviews: ready's spec says reviews are on" has "$wspec" "Worker reviews: on."
+check "worker reviews: ready reports the value" is "$("$REAL_JQ" -r '.start[0].worker_reviews' "$TMP/ready.json")" on
+check "worker reviews: the line comes before the worker rules" sh -c "[ \$(grep -n '^Worker reviews: ' '$wspec' | cut -d: -f1) -lt \$(grep -n '^# Worker rules\$' '$wspec' | cut -d: -f1) ]"
+cp "$wspec" "$TMP/wspec-started.md"
+rs reviews "$RUN" off > "$TMP/rev-off.json" 2>/dev/null; rc=$?
+check "worker reviews: reviews off exits 0 and answers off" is "$rc $("$REAL_JQ" -r .worker_reviews "$TMP/rev-off.json")" "0 off"
+check "worker reviews: the state says off" is "$(rs get "$RUN" settings.worker_reviews)" off
+rs reviews "$RUN" maybe > /dev/null 2> "$TMP/rev-bad.err"; rc=$?
+check "worker reviews: a bad value is refused (exit 2) with a clear message" sh -c "[ $rc = 2 ] && grep -q \"invalid choice: 'maybe'\" '$TMP/rev-bad.err'"
+check "worker reviews: and the setting is unchanged" is "$(rs reviews "$RUN" | "$REAL_JQ" -r .worker_reviews)" off
+rs worker-spec "$RUN" "$SD/outbox/fix-farewell.md" > "$TMP/wspec-off.json" 2>/dev/null
+check "worker reviews: a spec written after the change says off by setting" has "$("$REAL_JQ" -r '.worker_spec_file' "$TMP/wspec-off.json")" "Worker reviews: off by setting."
+check "worker reviews: a task already started keeps its value" sh -c "cmp -s '$wspec' '$TMP/wspec-started.md' && grep -q '^Worker reviews: on\.' '$wspec'"
+rs reviews "$RUN" on >/dev/null 2>&1
+check "worker reviews: reviews on turns them back on" is "$(rs reviews "$RUN" | "$REAL_JQ" -r .worker_reviews)" on
 printf 'not in the outbox\n' > "$SD/elsewhere.md"
 rs worker-spec "$RUN" "$SD/elsewhere.md" >/dev/null 2>&1; rc=$?
 check "worker-spec X13: refuses a file outside the run's outbox/ (exit 2)" is "$rc" 2
@@ -1779,7 +1812,33 @@ check "own review: --full turns it off" is "$(printf 'KIT_OPEN_ITEMS.md\n' | pyt
 check "own review: --reports needs --head" sh -c "printf 'x.md\n' | python3 -I '$SIZE' --reports /dev/null; [ \$? = 2 ]"
 check "decision 115: reviews on request" has "$SKILLMD" 'Skip this step unless the owner or coordinator asks'
 check "decision 115: no PASS gate" has "$SKILLMD" 'PASS comment or saved verdict never authorizes a merge'
-check "decision 115: worker reviews on request" has "$ROOT/bots/2026-12-06-worker-rules.md" 'Run a review when the owner or coordinator asks'
+check "decision 115: requested reviews still run" has "$ROOT/bots/2026-12-06-worker-rules.md" 'Run a requested review when the owner or coordinator asks'
+# decision 122: the building agent runs its own reviews; one full statement, the coordinator reads it.
+WR="$ROOT/bots/2026-12-06-worker-rules.md"
+check "decision 122: the worker rules hold the one full statement" has "$WR" 'This is the one full statement of the review rule (decision 122).'
+check "decision 122: reviewers start together, in the background, while the tests run" has "$WR" 'Start them together, in the background, while your tests run.'
+check "decision 122: the size helper picks the reviewers, no second path list" has "$WR" 'skills/coordinate/2026-12-12-review-size.py" --diff "$T/diff.patch" --checkout .'
+check "decision 122: Codex reviews through the read-only adapter" has "$WR" 'skills/coordinate/2026-12-15-codex-reviewer.sh" <reviewer> <model> <effort> 900'
+check "decision 122: at most two recheck rounds" has "$WR" 'At most two recheck rounds.'
+check "decision 122: a review that did not run is never a pass" has "$WR" 'A review that did not run is `not run` with its reason, never a pass.'
+check "decision 122: a PASS never authorizes a merge" has "$WR" 'A `PASS` never authorizes a merge'
+check "decision 122: reviewers take no worker slot" has "$WR" 'they take no worker slot'
+check "decision 122: the pull request reports them under ## Reviews" has "$HERE/2026-12-08-worker-spec-template.md" 'its `## Reviews` section'
+check "decision 122: the coordinator reads ## Reviews at worker_done" has "$SKILLMD" "read the worker's \`## Reviews\` section"
+check "decision 122: a missing section goes back to the same worker" has "$HERE/2026-12-12-coordinate-rare-cases.md" '# Step d.1. A pull request without its own reviews'
+check "decision 122: the coordinator never starts a second set" has "$HERE/2026-12-12-coordinate-rare-cases.md" 'Never start a second set of reviewers for it.'
+check "decision 122: the worker opens a draft while its reviews run" has "$WR" 'Then push and open the pull request as a draft, `gh pr create --draft`'
+check "decision 122: the worker marks it ready before worker_done" has "$WR" 'Then mark it ready with `gh pr ready`. Send `worker_done` only after it is ready'
+check "decision 122: with reviews off the pull request opens ready" has "$WR" 'open the pull request ready (not as a draft)'
+check "decision 122: the spec's Finish opens the draft and marks it ready" sh -c "grep -qF 'open the pull request as a draft (\`gh pr create --draft\`)' '$HERE/2026-12-08-worker-spec-template.md' && grep -qF 'Then mark it ready with \`gh pr ready\`' '$HERE/2026-12-08-worker-spec-template.md'"
+check "decision 122: the coordinator never merges a draft" has "$SKILLMD" 'Never merge a draft: leave it for a later round'
+check "decision 122: a draft at worker_done goes back to the same worker" has "$HERE/2026-12-12-coordinate-rare-cases.md" 'the pull request is still a draft, the section is missing'
+check "decision 122: the options table has the switch" has "$SKILLMD" '| `reviews <run id> [on\|off]` |'
+check "decision 122: the options table has a requested review" has "$SKILLMD" '| `review <pull request> [reviewers]` |'
+for phrase in '"turn off the reviews"' '"are reviews on?"' '"review this pull request"' '"run QA on #12"'; do
+  check "decision 122: the description answers $phrase" sh -c "sed -n 's/^description: //p' '$SKILLMD' | grep -qF '$phrase'"
+done
+check "decision 122: the description fits the 1024-character limit" sh -c "[ \$(sed -n 's/^description: //p' '$SKILLMD' | tr -d '\n' | wc -c) -le 1024 ]"
 check "decision 115: green head in shared rules" has "$ROOT/CLAUDE.md" 'at least one GitHub check succeeds on that head and every other check succeeds or is skipped'
 
 # ---------------------------------------------------------------- run-checks
@@ -4068,14 +4127,15 @@ check "99: targeted tests locally and full CI" decision_has 99 "relevant tests" 
 for f in CLAUDE.md bots/2026-12-06-worker-rules.md templates/project/CLAUDE.md skills/coordinate/2026-12-08-worker-spec-template.md docs/2026-12-06-agentic-loop.md; do
   check "decision 99: $f names the good-enough bar or tests run once, and no longer runs every CI test" sh -c "grep -q 'decision 99' '$ROOT/$f' && ! grep -q 'run every test script CI runs\|Run every test script CI runs' '$ROOT/$f'"
 done
-check "decision 99: the worker rules no longer run the QA reviewer on every diff" sh -c "! grep -q 'it runs \`zeroe-agentic:qa-reviewer\` on its own diff, plus' '$ROOT/bots/2026-12-06-worker-rules.md' && grep -q 'Run a review when the owner or coordinator asks.' '$ROOT/bots/2026-12-06-worker-rules.md'"
+check "decision 99: the worker rules no longer run the QA reviewer on every diff" sh -c "! grep -q 'it runs \`zeroe-agentic:qa-reviewer\` on its own diff, plus' '$ROOT/bots/2026-12-06-worker-rules.md' && grep -q 'Run a requested review when the owner or coordinator asks.' '$ROOT/bots/2026-12-06-worker-rules.md'"
 check "95: close only after unbinding" decision_has 95 "only the outgoing tab" "after run-current shows no run"
 check "100: bind the successor before launch" decision_has 100 "note" "successor with run-use before session start"
 check "115: green head and merge commit" decision_has 115 "wait for CI" "fix failures" "one successful head check" "all others successful or skipped" "merge-check.sh" "merge commit" "--match-head-commit" "full SHA"
 check "116: one bound coordinator per project" decision_has 116 "One shared orchestrator" "one chat" "one bound" "per project"
 check "117: start flags preserve hooks and owner approvals" decision_has 117 "--dangerously-bypass-approvals-and-sandbox" "--dangerously-skip-permissions" "hooks on" "reviewers read-only" "owner answers trust"
 check "118: one owner question on the project item" decision_has 118 "Share routing only" "Only the orchestrator asks once on the project item" "resumes on reply"
-check "119: standards and requested reviews only" decision_has 119 "security, QA and design" "proof in the pull request" "only on owner or coordinator request" "including at release"
+check "119: standards, own reviews and requested reviews" decision_has 119 "security, QA and design" "proof in the pull request" "runs its own reviews before the pull request under decision 122" "including at release"
+check "decision 122: the decisions log has the row" sh -c "grep -q '^| 122 | The agent that builds a change runs its own independent reviews before its pull request is ready' '$DECS'"
 check "Ledger parses the full decisions table and ignores unrelated numbers" python3 -I - "$ROOT" "$DECS" <<'PY'
 import pathlib, re, runpy, sys
 text = pathlib.Path(sys.argv[2]).read_text()

@@ -18,12 +18,17 @@ One run per project (decision 52): each run has its own state folder, and a run 
 Commands (each prints JSON or one plain line, and says what went wrong on stderr):
   init <run> --repo OWNER/NAME --repo-path PATH [--max-workers 3] [--branch-style orca|ledger]
              [--github-user NAME] [--max-task-hours 2] [--task-token-budget 3000000]
-             [--idle-minutes 45] [--mode fast|thorough]
+             [--idle-minutes 45] [--mode fast|thorough] [--reviews on|off]
                                         make the state folder; refuses if state already exists,
                                         and warns when another run already records the repo.
-                                        --mode defaults to the profile's loop.mode, else fast
+                                        --mode defaults to the profile's loop.mode, else fast;
+                                        --reviews to the profile's loop.workerReviews, else on
   set-mode <run> fast|thorough          switch the loop mode (decision 103): writes loop_mode and
                                         its model, effort, and review_beside_ci
+  reviews <run> [on|off]                print settings.worker_reviews, or set it (decision 122): whether a
+                                        building worker runs its own reviews before its pull request.
+                                        A run made before it reads on. ready and worker-spec put the
+                                        value into each spec they write, so a running task keeps its own
   set-limits <run> key=value...         change max_task_hours, task_token_budget or idle_minutes,
                                         the caps for stuck and runaway workers (2026-12-12-stuck-
                                         workers.py); a run made before them reads the defaults
@@ -488,7 +493,8 @@ def limits_of(st):
 
 # The two loop modes (decision 103, the owner, 12 Dec 2026). One setting, settings.loop_mode, holds the
 # mode; each piece reads the values below from the state instead of a fixed number. The safety
-# rules are the same in both. Reviews are optional. CI and merge-check govern merges.
+# rules are the same in both. Building workers review their own change before the pull request
+# (decision 122, settings.worker_reviews below). CI and merge-check govern merges.
 #   fast      requested review beside CI, medium effort, short Ledger.
 #   thorough  requested review after CI, high effort, full Ledger.
 # Preserve the legacy role in state. The review runner resolves codex_review itself.
@@ -521,13 +527,55 @@ def mode_settings(mode):
     return dict({"loop_mode": mode}, **vals)
 
 
+def profile_choice(key, allowed, default):
+    """A profile setting that must be one of allowed: default when it names none, names another
+    value or cannot be read."""
+    try:
+        v = load_profile().load()["settings"].get(key)
+    except (Exception, SystemExit):
+        return default
+    return v if v in allowed else default
+
+
 def profile_loop_mode():
     """loop.mode from the person's profile, fast when it names none or cannot be read."""
-    try:
-        m = load_profile().load()["settings"].get("loop.mode")
-    except (Exception, SystemExit):
-        return DEFAULT_MODE
-    return m if m in MODES else DEFAULT_MODE
+    return profile_choice("loop.mode", MODES, DEFAULT_MODE)
+
+
+# The worker reviews switch (decision 122, the owner, 18 Dec 2026). One setting, settings.worker_reviews,
+# on or off: whether a building worker runs its own reviews before its pull request. On when the
+# run and the profile say nothing. Requested reviews and the merge rules do not depend on it.
+REVIEW_SWITCH = ("on", "off")
+DEFAULT_REVIEWS = "on"
+REVIEWS_LINE = {
+    "on": ("Worker reviews: on. Before the pull request, run your own reviews as the worker rules' "
+           "\"Reviews before the pull request\" says."),
+    "off": ("Worker reviews: off by setting. Skip your own reviews, open the pull request ready (not as a "
+            "draft) and write \"Reviews: off by setting\" in it."),
+}
+
+
+def worker_reviews_of(st):
+    """The run's switch. A run made before it, or a value set by hand that is not on or off, is on."""
+    v = (st.get("settings") or {}).get("worker_reviews", DEFAULT_REVIEWS)
+    return v if v in REVIEW_SWITCH else DEFAULT_REVIEWS
+
+
+def profile_worker_reviews():
+    """loop.workerReviews from the person's profile, on when it names none or cannot be read."""
+    return profile_choice("loop.workerReviews", REVIEW_SWITCH, DEFAULT_REVIEWS)
+
+
+def cmd_reviews(a):
+    """Print the run's worker reviews switch, or set it. Takes effect for tasks started afterwards."""
+    if a.value is None:
+        emit({"run": a.run, "worker_reviews": worker_reviews_of(load(a.run))})
+        return
+    with Locked(a.run):
+        st = load(a.run)
+        st.setdefault("settings", {})["worker_reviews"] = a.value
+        save(a.run, st)
+    emit({"run": a.run, "worker_reviews": a.value})
 
 
 def cmd_set_mode(a):
@@ -553,6 +601,7 @@ def cmd_init(a):
     if a.max_workers < 1:
         die("--max-workers must be at least 1", 2)
     mode = a.mode or profile_loop_mode()
+    reviews = a.reviews or profile_worker_reviews()
     mode_vals = mode_settings(mode)   # before any folder is made: a missing models file leaves none
     BASE.mkdir(mode=0o700, parents=True, exist_ok=True)
     COORD.mkdir(mode=0o700, exist_ok=True)
@@ -582,6 +631,8 @@ def cmd_init(a):
             # The loop mode (decision 103) and its values: model, effort,
             # review_beside_ci. set-mode changes them together later.
             **mode_vals,
+            # Whether building workers run their own reviews (decision 122); reviews changes it.
+            "worker_reviews": reviews,
         },
         "cursor": 0,
         "lock": None,
@@ -1210,8 +1261,10 @@ def worker_rules(st):
     return text, str(local)
 
 
-def write_worker_spec(d, name, body, rules):
-    """The spec file a worker gets: the spec, then the worker rules, in specs/worker/. Kept apart
+def write_worker_spec(d, name, body, rules, reviews):
+    """The spec file a worker gets: the spec, the worker reviews line, then the worker rules, in
+    specs/worker/. The line carries the run's switch as it is now, so a later change of the switch
+    leaves a task already started as it was (decision 122). Kept apart
     from specs/<name>, which run-checks reads the check commands from, so no line of the rules
     (its code block above all) is ever taken for a check command."""
     folder = d / "specs" / "worker"
@@ -1219,7 +1272,7 @@ def write_worker_spec(d, name, body, rules):
     path = folder / name
     if path.is_symlink():
         die("Refusing to write through a link: %s" % path, 2)
-    path.write_text(body.rstrip("\n") + "\n\n" + rules.lstrip("\n"))
+    path.write_text(body.rstrip("\n") + "\n\n" + REVIEWS_LINE[reviews] + "\n\n" + rules.lstrip("\n"))
     os.chmod(path, 0o600)
     return path
 
@@ -1520,10 +1573,11 @@ def ready(a):
         spec_file = d / "specs" / q.name
         spec_file.write_text(body)
         os.chmod(spec_file, 0o600)
-        worker_spec = write_worker_spec(d, q.name, body, rules)
+        worker_spec = write_worker_spec(d, q.name, body, rules, worker_reviews_of(st))
         start.append({"queue_file": str(q), "title": title, "branch": branch, "name": name,
                       "files": meta["files"], "spec_file": str(spec_file),
-                      "worker_spec_file": str(worker_spec), "rules_from": rules_from})
+                      "worker_spec_file": str(worker_spec), "rules_from": rules_from,
+                      "worker_reviews": worker_reviews_of(st)})
         for f in meta["files"]:
             taken[f] = branch
     return {"running": running, "running_in_state": len(building), "running_in_orca": a.live or 0,
@@ -1879,8 +1933,8 @@ def cmd_worker_spec(a):
     rules, where = worker_rules(st)
     if rules is None:
         die(where)
-    path = write_worker_spec(d, "fix-" + src.name, src.read_text(), rules)
-    emit({"worker_spec_file": str(path), "rules_from": where})
+    path = write_worker_spec(d, "fix-" + src.name, src.read_text(), rules, worker_reviews_of(st))
+    emit({"worker_spec_file": str(path), "rules_from": where, "worker_reviews": worker_reviews_of(st)})
 
 
 # ---------------------------------------------------------------- workers and pull requests
@@ -3217,12 +3271,20 @@ def main():
     p.add_argument("--task-token-budget")
     p.add_argument("--idle-minutes")
     p.add_argument("--mode", choices=sorted(MODES), help="the loop mode; default the profile's loop.mode, else fast")
+    p.add_argument("--reviews", choices=REVIEW_SWITCH,
+                   help="whether building workers run their own reviews; default the profile's "
+                        "loop.workerReviews, else on")
     p.set_defaults(fn=cmd_init)
 
     p = sub.add_parser("set-mode")
     p.add_argument("run")
     p.add_argument("mode", choices=sorted(MODES))
     p.set_defaults(fn=cmd_set_mode)
+
+    p = sub.add_parser("reviews")
+    p.add_argument("run")
+    p.add_argument("value", nargs="?", choices=REVIEW_SWITCH)
+    p.set_defaults(fn=cmd_reviews)
 
     p = sub.add_parser("set-repo")
     p.add_argument("run")

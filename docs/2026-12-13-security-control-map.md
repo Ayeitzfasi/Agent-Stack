@@ -265,7 +265,7 @@ A **dependency** is someone else's code the project uses, such as an npm package
 - `CLAUDE.md`'s safety rules and "Branches and pull requests".
 - The pre-push hook protects `prod`. The coordinator follows the merge steps in `/coordinate`.
 - CI on every pull request and on every push to `main` (`.github/workflows/2026-12-06-checks.yml`; the template's `2026-12-06-checks-and-release.yml`).
-- `skills/coordinate/2026-12-06-merge-check.sh` routes changes to the coordinator or owner. Reviews are available on request.
+- `skills/coordinate/2026-12-06-merge-check.sh` routes changes to the coordinator or owner. The building agent runs its own reviews before the pull request (the worker rules, "Reviews before the pull request"), and more are available on request. No review authorizes a merge.
 - The Ledger: a brief before and a close-out after each task (`docs/briefs/`).
 - The `revert-task` skill undoes a merged task through a revert pull request.
 
@@ -369,7 +369,7 @@ An **incident** is production broken, wrong or exposed: down, erroring, leaking 
 An auditor asks for proof that each control worked every time. The loop already leaves this behind for change management, with no extra step:
 
 - **A pull request per change**, with what changed, why and how it was checked.
-- **The checked head** and its CI results. Include review reports when requested.
+- **The checked head** and its CI results, with the building agent's own reviews under `## Reviews` and any requested review reports.
 - **Checks**: the CI run on the pull request and on `main` after the merge.
 - **A merge commit**, made by the coordinator with `--match-head-commit`, which marks the task in history.
 - **A person-only release**: only a person merges `main` into `prod`.
@@ -379,11 +379,11 @@ Per release, the template adds one **evidence note** (decision 25): the pull req
 
 ## How the map is used
 
-These readers apply the same rules to requirements, implementation, requested reviews and CI.
+These readers apply the same rules to requirements, implementation, the building agent's own reviews, requested reviews and CI.
 
 1. **PRD**: the PRD template gets a "Security and data" section, and `prd-ready-check` fails a PRD without it.
 2. **Build**: a `secure-build` skill, loaded with house-conventions before any code, carries the rules above.
-3. **Requested review**: the security reviewer checks the diff against these rules, and each finding names the control it breaks.
+3. **Review**: the security reviewer, run by the building agent before the pull request or on request, checks the diff against these rules, and each finding names the control it breaks.
 4. **Guardrails**: the starter template's workflow runs a secret scan and a dependency check on every pull request.
 
 ## Sources

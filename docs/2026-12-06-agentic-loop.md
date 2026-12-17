@@ -12,8 +12,8 @@ The owner works with one project bot in its Home chat. The bot does the coordina
 | 4. Task breakdown | The same worker after READY | task-breakdown | Independent features marked for parallel work, dependencies ordered |
 | 5. Build | The worker selected by coordinate step g on Claude or Codex | Ledger brief where tracked, project map, house-conventions, secure-build, design-system for screens | Code on a branch |
 | 6. Self-check | Worker | Run focused tests and the kit share scan. For apps try the feature in the isolated browser and attach screenshots. | One table of applicable standards, how the change meets them and the evidence |
-| 7. Open the pull request | Worker | `gh pr create`. Wait for CI, fix failures and push again until green. Report the URL, head commit and CI result in `worker_done`. | An open pull request and CI results |
-| 8. Check CI | Coordinator | On worker_done immediately check every result for the current head. Run a review only if requested by the owner or coordinator. | Green, pending or failed |
+| 7. Open the pull request | Worker | `gh pr create`, as a draft while its own reviews run, then `gh pr ready` once they are done ([worker rules](../bots/2026-12-06-worker-rules.md), "Reviews before the pull request"). Wait for CI, fix failures and push again until green. Report the URL, head commit and CI result in `worker_done`. | An open pull request and CI results |
+| 8. Check CI | Coordinator | On worker_done immediately check every result for the current head and read the worker's `## Reviews` section. Send a missing section or an open blocking finding back to the same worker. Run another review only if the owner or coordinator requests one. | Green, pending or failed |
 | 9. Fix | The project's bound coordinator, then a worker | fix-dispatch, handoff | One fix task per round on the same branch |
 | 10. Merge | Coordinator | Run `merge-check.sh` before every merge. Only on `coordinator` and green CI for the same head, use `gh pr merge --merge --match-head-commit <full sha>`. | Merge commit on `main` or a decision for the owner |
 | 11. Close out | Coordinator | `/zeroe-ledger reconcile` at batch end or daily, documentation and status-sync for opted-in Confluence pages | Ledger and project records |
@@ -23,7 +23,7 @@ See the [work queue](../KIT_OPEN_ITEMS.md) for priority and remaining checks.
 
 Step 1b is the first step that builds anything: the front end on made-up data, reviewed with the client and refined, before the data model, the integrations and the back end.
 
-The coordinator uses the lessons helper in coordinate step f for recurring findings from requested reviews. The worker reports its test and skill evaluation results in the pull request. Event rows await the context graph.
+The coordinator uses the lessons helper in coordinate step f for recurring findings from requested reviews. The worker reports its own reviews under `## Reviews` ([worker rules](../bots/2026-12-06-worker-rules.md), "Reviews before the pull request", decision 122). It reports its test and skill evaluation results in the pull request. Event rows await the context graph.
 
 Workers and coordinators may open or refresh one release pull request from `main` into `prod`. Only a person merges it. Agents never merge it, enable auto-merge, push to `prod` or deploy. Only legacy terminal rounds prepare a release link. Home leaves releases to the owner.
 
@@ -31,7 +31,7 @@ The owner can ask [design-system](../skills/design-system/SKILL.md) to create a 
 
 During discovery a person can publish to a configured Confluence space. Without a connector use a local draft. Automatic status updates follow the project profile.
 
-Security is built in from step 1, not only checked at step 8. One control map, mapped to SOC 2 and ISO 27001, is used four times: in the PRD's Security and data section, by workers as they build, in a requested security review, and by the starter template's checks on every pull request. Each release gets an evidence note. See the [control map](2026-12-13-security-control-map.md) for coverage.
+Security is built in from step 1, not only checked at step 8. One control map, mapped to SOC 2 and ISO 27001, is used four times: in the PRD's Security and data section, by workers as they build, in the worker's own security review before the pull request and in a requested one, and by the starter template's checks on every pull request. Each release gets an evidence note. See the [control map](2026-12-13-security-control-map.md) for coverage.
 
 For measured usage and coverage see [usage-report](../skills/usage-report/SKILL.md). A missing tool or account reading is unknown.
 
@@ -45,7 +45,7 @@ Ledger starts at step 0, not step 5: every session of a project, from its first 
 
 - The project's bound coordinator assigns work. The worker makes repairs. Only the coordinator posts any requested comments.
 - Use the [recorded handoff and reply path](2026-12-11-kit-map.md#returning-to-the-right-chat). Keep each customer's information in its own project.
-- Reviewers are available on request and never push code.
+- The building worker runs its own reviewers before the pull request, as [the worker rules](../bots/2026-12-06-worker-rules.md) say. They run inside its session and take no worker slot, so a waiting review never holds another worker's start or merge. The owner or coordinator can request more. Reviewers never push code.
 - A browser for testing is gstack's own headless one, run with `GSTACK_SKIP_ASIDE=1` (decision 101): its own empty profile, no window, opened only on the app under test (`localhost` or the pull request's preview). Never the person's Chrome or Aside, no imported cookies, no `/pair-agent` tunnel, no headed mode and no sign-in to a real account; test accounts come from the project's seed data (`scripts/seed/`). Anything a browser run finds becomes a Playwright test, so CI keeps checking it (KIT-189). For a requested review of a diff that changes screens, the review run's browser step (`skills/coordinate/2026-12-12-browser-evidence.sh`) opens the pull request's app this way in its own checkout and saves a screenshot and a short log per criterion in the review folder; the QA and design reviewers read that evidence, and a criterion that fails in the browser is blocking. With no screen or no app to open, the step says so in one line and is skipped.
 - A finding is blocking or a note. Notes never hold up a merge. Under the good-enough bar (decision 99), a finding blocks only if it lets something unsafe through in realistic use, breaks what the task must do, or fails a test. Everything else (a rare shell form, style, wording, a nice-to-have, a "not run" item CI covers) is a note, recorded as an open item.
 - A failed check goes back to a worker on the same branch. Count repairs for effort and reporting, with no fixed limit.
@@ -102,7 +102,7 @@ In the legacy arrangement the Mac has two bots (decision 116). The owner talks t
 
 ### Start or recover a coordinator
 
-Start Codex with `--dangerously-bypass-approvals-and-sandbox` and Claude with `--dangerously-skip-permissions`, including workers and restarts. Keep hooks active. Optional reviewers stay read-only. Only the owner answers folder trust and hook review prompts.
+Start Codex with `--dangerously-bypass-approvals-and-sandbox` and Claude with `--dangerously-skip-permissions`, including workers and restarts. Keep hooks active. Reviewers stay read-only and separate from the builder. Only the owner answers folder trust and hook review prompts.
 
 After any start, the orchestrator or coordinator who started the session checks its tab. Once the new tab settles, read it with `orca terminal read --terminal <handle> --screen --json`. For folder trust or hook review, leave it open and use the orchestrator's Needs you item above. For Claude trust, move from “No, exit” to “Yes, I trust this folder” before pressing Enter. Only the owner does this. After the answer wait a few seconds, reread the same screen and check for fresh session activity such as a tool call or task output. If work has begun, treat the old prompt as stale. Ask again on the item only for a confirmed new prompt that still blocks work.
 
@@ -154,7 +154,7 @@ Use one way or the other on a repo at a time. If a person and the workers edit t
 
 ## Why a pull request
 
-A pull request shows the proposed changes and runs CI before the merge. Optional reviewers can inspect the same diff.
+A pull request shows the proposed changes and runs CI before the merge. The building worker's own reviewers have read that diff first, and requested reviewers can inspect it too.
 
 ## Where previews run
 

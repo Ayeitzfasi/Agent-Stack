@@ -57,10 +57,10 @@ A **spec** is a written agreement about what to build and how to tell it works. 
 | Is it ready? | A worker checks the spec. The coordinator resolves gaps. You get one request on the project item when needed. | `prd-ready-check` returns an incomplete spec to draft with questions. | — |
 | Split it up | The same worker plans the tasks only if the spec passed. | `task-breakdown` puts tasks in order and marks which can run together. | `/plan-eng-review` checks the technical plan first. |
 | Build | Workers build independent tasks side by side as capacity allows. | `codebase-overview` maps the code. `house-conventions` gives coding rules and `secure-build` gives security rules. Workers follow the chosen design for screens. | — |
-| Self-check | Each worker tests its change. For an app, it tries the feature and saves screenshots. | The worker fills in a table showing each standard, how it met it and the evidence. | The test browser runs without a window, with a fresh profile. |
+| Self-check | Each worker tests its change. For an app, it tries the feature and saves screenshots. While its tests run, it has independent QA, reuse, security and design reviewers check the change as needed, then fixes what they find. | The worker fills in a table showing each standard, how it met it and the evidence, and lists each reviewer's verdict. | The test browser runs without a window, with a fresh profile. |
 | Propose | The worker opens a pull request, waits for GitHub’s checks and fixes failures on its branch. | The worker includes the table and reports the link, exact version and results. | — |
 | Check | The coordinator reads the GitHub checks again for that exact version. | `coordinate` runs one round of work and holds any change still waiting for results. | — |
-| Fix | If a check still fails or a requested review finds a problem that must be fixed, the coordinator assigns a fresh worker. | `fix-dispatch` combines the problems into one repair task per round on the same branch. Checks run again. | — |
+| Fix | If the worker's own reviews are missing or left a problem open, the coordinator sends it back to the same worker. If a check still fails or a requested review finds a problem that must be fixed, the coordinator assigns a fresh worker. | `fix-dispatch` combines the problems into one repair task per round on the same branch. Checks run again. | — |
 | Merge | The coordinator verifies that the checked version is still current. | A script called `merge-check` tells the coordinator whether it may merge or must ask you. | — |
 | Record | The coordinator brings shared records up to date at the end of a batch or daily. | `zeroe-ledger` updates the scoreboard. `documentation` explains who asked for the change and why. `status-sync` updates project status. It can also publish to Confluence, a shared workspace, if you opt in. | — |
 | Clean up | The coordinator closes the worker after the merge. | A script checks that the work is in `main` and no local edits remain before the coordinator removes the working copy and local branch. | — |
@@ -121,7 +121,7 @@ Ask in the project chat, “Undo pull request 52,” using your number. The coor
 - **The record lives in files.** The next session can read the plan, evidence and decisions without finding an old chat.
 - **One task, one branch, one worker at a time.** Independent changes can run together. A repair stays with the original proposal.
 - **Scripts answer yes or no.** The AI makes product and build choices. It records the question, options, choice, reason and how to undo it.
-- **Green checks decide when work can merge.** At least one check must pass on that version. Every other check must pass or be skipped. Reviews run only when you or the coordinator asks, including at release.
+- **Green checks decide when work can merge.** At least one check must pass on that version. Every other check must pass or be skipped. The worker that builds a change reviews it before the pull request, unless you turn that off. More reviews run when you or the coordinator asks, including at release. A review never decides a merge.
 - **Sessions read only what they need.** In an app project, a worker starts with the code map and opens the files for its task.
 
 ## Get started
@@ -179,7 +179,7 @@ You control releases and live rollbacks, sign-ins, spending, Mac permissions and
 |---|---|
 | [Plugin](.claude-plugin/) | The files both tools read to install the kit |
 | [Skills](skills/) and [bots](bots/) | Instructions for each job and conversation |
-| [Reviewers](agents/) and [hooks](hooks/) | Optional reviews and automatic actions |
+| [Reviewers](agents/) and [hooks](hooks/) | Reviews and automatic actions |
 | [Templates](templates/) and [schema](schema/) | Starter projects and database designs |
 | [Checks](.github/workflows/) and [examples for testing](evals/) | How changes and skills are tested |
 | [Working rules](CLAUDE.md), [guides](docs/) and [contract](KIT-CONTRACT.md) | How to work here and when to ask the owner |

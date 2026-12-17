@@ -339,7 +339,9 @@ def merge(rs, st, a):
 
     def same_head():
         _, row, _ = rs.gh_json(["pr", "view", a.url, "--json",
-                                "url,state,baseRefName,headRefName,headRefOid,isCrossRepository"], cwd)
+                                "url,state,baseRefName,headRefName,headRefOid,isCrossRepository,isDraft"], cwd)
+        # A draft is the worker's own reviews still running (decision 122): never merged.
+        require(not row or row.get("isDraft") is False, "the pull request is a draft, wait until the worker marks it ready")
         require(row and row["url"] == a.url and row["state"] == "OPEN" and row["baseRefName"] == "main"
                 and row["headRefName"] == branch and row["headRefOid"] == a.head
                 and row["isCrossRepository"] is False, "PR changed, recheck before proceeding")

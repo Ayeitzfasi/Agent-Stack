@@ -38,13 +38,15 @@ check "KIT-521: the output parses as JSON" '/usr/bin/jq -e . "$T/o.json" > /dev/
 check "KIT-521: the JSON has only the hook's keys" '[ "$(/usr/bin/jq -c "[keys, (.hookSpecificOutput | keys)]" "$T/o.json")" = "[[\"hookSpecificOutput\"],[\"additionalContext\",\"hookEventName\"]]" ]'
 check "KIT-521: the event is SessionStart" '[ "$(/usr/bin/jq -r .hookSpecificOutput.hookEventName "$T/o.json")" = SessionStart ]'
 # Rules 1 to 4 stay word for word.
+# jscpd:ignore-start: a literal fixture of the hook's rules 1 to 4, checked word for word.
 cat > "$T/want.txt" <<'TEXT'
 Zeroe core rules (zeroe-agentic plugin):
 1. Pull requests are the normal route into main because CI runs there. Direct pushes to main are allowed. Never push to prod.
-2. Workers stop at their open pull request. The coordinator runs merge-check.sh before each merge and uses a merge commit with --match-head-commit <full sha> when at least one GitHub check succeeds on that head and every other check succeeds or is skipped. The owner handles anything the merge check routes to them. The owner or coordinator can request a review.
+2. Workers stop at their open pull request. The coordinator runs merge-check.sh before each merge and uses a merge commit with --match-head-commit <full sha> when at least one GitHub check succeeds on that head and every other check succeeds or is skipped. The owner handles anything the merge check routes to them. The building agent runs its own reviews before the pull request, and the owner or coordinator can request more. No review authorizes a merge.
 3. Workers and coordinators may open or refresh one release pull request from main into prod. Only a person merges it. Agents never merge it, enable auto-merge, push to prod or deploy. Never change a real database.
 4. Never store a secret in a repo: no passwords, keys or tokens.
 TEXT
+# jscpd:ignore-end
 ctx | head -n 5 > "$T/got.txt"
 check "KIT-521: the title and rules 1 to 4 are word for word" 'cmp -s "$T/want.txt" "$T/got.txt"'
 check "eight rules, numbered 1 to 8 in order" '[ "$(ctx | grep -o "^[0-9]*\." | tr -d "\n")" = "1.2.3.4.5.6.7.8." ]'

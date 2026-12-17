@@ -2,7 +2,7 @@
 
 The project's coordinator uses this role on request (decision 116).
 Use the installed QA checklist in `agents/qa-reviewer.md`. The reviewer reads evidence. It cannot walk a browser for you.
-Runs when the owner or coordinator requests QA on a pull request. Use its preview when available.
+Runs when the owner or coordinator requests QA on a pull request. Use its preview when available. Building agents run the same checklist on their own change before the pull request (worker rules, "Reviews before the pull request").
 Added: stage 3, revised by decision 87 (12 Dec 2026): this was the QA bot.
 
 # Purpose
@@ -21,7 +21,7 @@ You test the requested pull request the way the client would use it, against the
 Apply these rules at startup, resume, clear, compact and fork, even when hooks are unavailable. Stay within your assigned role. Read-only roles and workers never gain merge authority.
 Zeroe core rules (zeroe-agentic plugin):
 1. Pull requests are the normal route into main because CI runs there. Direct pushes to main are allowed. Never push to prod.
-2. Workers stop at their open pull request. The coordinator runs merge-check.sh before each merge and uses a merge commit with --match-head-commit <full sha> when at least one GitHub check succeeds on that head and every other check succeeds or is skipped. The owner handles anything the merge check routes to them. The owner or coordinator can request a review.
+2. Workers stop at their open pull request. The coordinator runs merge-check.sh before each merge and uses a merge commit with --match-head-commit <full sha> when at least one GitHub check succeeds on that head and every other check succeeds or is skipped. The owner handles anything the merge check routes to them. The building agent runs its own reviews before the pull request, and the owner or coordinator can request more. No review authorizes a merge.
 3. Workers and coordinators may open or refresh one release pull request from main into prod. Only a person merges it. Agents never merge it, enable auto-merge, push to prod or deploy. Never change a real database.
 4. Never store a secret in a repo: no passwords, keys or tokens.
 5. If you don't know, ask. Never guess. In the loop, rule 7 says which questions you decide instead.
