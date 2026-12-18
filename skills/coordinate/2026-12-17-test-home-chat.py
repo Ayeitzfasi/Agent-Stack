@@ -395,6 +395,7 @@ class Home(unittest.TestCase):
         self.selected_start("medium")
         QUEUE.write_text(self.ready.replace("files: farewell.txt", "files: CLAUDE.md"))
         self.check_effort("high")
+        self.assertIn("rules task", read()["workers"]["ctx_home"]["effort_reason"])
 
     def test_bad_effort_held_before_launch(self):
         self.selected_start("--bad")
@@ -460,6 +461,25 @@ class Home(unittest.TestCase):
         self.assertEqual(read()["workers"]["ctx_home"]["effort"], "high")
         self.assertEqual(self.count("worker-start"), 1)
         self.assertNotIn("pending_start", read())
+
+    def test_interrupted_worker_save(self):
+        self.selected_start("high")
+        save = self.rs.save
+
+        def interrupt(run, state):
+            save(run, state)
+            if "ctx_home" in state["workers"]:
+                raise OSError("interrupted after registration")
+
+        with patch.object(self.rs, "save", interrupt):
+            self.call(*START, *self.token, code=3)
+        self.assertEqual(read()["pending_start"]["effort"], "high")
+        self.call("home-record", RUN, "--dispatch", "ctx_w2", *self.token, code=3)
+        receipt = json.loads(self.call("home-record", RUN, "--dispatch", "ctx_home", *self.token))
+        self.assertEqual(receipt["effort"], "high")
+        self.assertEqual(read()["workers"]["ctx_home"]["effort"], "high")
+        self.assertNotIn("pending_start", read())
+        self.assertEqual(self.count("worker-start"), 1)
 
     def prepare_merge(self):
         self.bound()
