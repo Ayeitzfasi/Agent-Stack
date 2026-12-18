@@ -44,6 +44,9 @@ elif tool == "claude":
         (base / "marketplaces/zeroe/version").write_text("new")
         if fault == "marketplace link":
             (base / "marketplaces/zeroe/redirect").symlink_to(repo)
+        if fault == "profile redirect":
+            base.unlink()
+            base.symlink_to(home / "other")
     else:
         target = os.environ["TARGET"]
         path = base / "cache/zeroe/zeroe-agentic" / target[:12]
@@ -338,6 +341,9 @@ def profile_checks():
     if case == "main home":
         return
     env["CLAUDE_CONFIG_DIR"] = str(profile)
+    if case == "profile with main path":
+        record_path(root)
+        return
 
     def refused(label):
         before = snapshot()
@@ -372,6 +378,13 @@ def profile_checks():
     run(yes="yes", code=1)
     check("Unexpected Claude kit folder" in out and not calls(), "refuse a cache alias in installPath")
     record_path(root)
+    run(yes="yes", code=1, FAULT="profile redirect")
+    check("link" in out and link.resolve() == other and "claude plugin update" not in calls()
+          and (base / "marketplaces/zeroe/version").read_text() == "old"
+          and not (other / root.relative_to(base).parent / env["TARGET"][:12]).exists(),
+          "stop before the next command when the profile link changes and restore the real store")
+    link.unlink()
+    link.symlink_to(base)
     run(yes="yes", code=1, FAULT="marketplace link")
     check("Previous Claude kit in place" in out and "claude plugin marketplace update" in calls()
           and "claude plugin update" not in calls() and (base / "marketplaces/zeroe/version").read_text() == "old"
@@ -386,7 +399,8 @@ def profile_checks():
           "restore shared Claude files after a failed profile update")
     record_path(recorded)
 
-for case in ("Claude", "profile", "main home", "Codex", "both", "prod", "Claude fails", "Codex fails", "local", "older"):
+shared_cases = ("profile", "main home", "profile with main path")
+for case in ("Claude", *shared_cases, "Codex", "both", "prod", "Claude fails", "Codex fails", "local", "older"):
     with tempfile.TemporaryDirectory(prefix="kit update ") as folder:
         home = Path(folder).resolve()
         bindir = home / "bin"
@@ -426,7 +440,7 @@ for case in ("Claude", "profile", "main home", "Codex", "both", "prod", "Claude 
         config = codex / "config.toml"
         store = codex / ".tmp/marketplaces/zeroe"
         cache = codex / "plugins/cache/zeroe/zeroe-agentic/local"
-        if case not in ("Claude", "profile", "main home"):
+        if case not in ("Claude", *shared_cases):
             shutil.copytree(repo, cache)
             put(store / "version", "old")
             local = case == "local"
@@ -454,7 +468,7 @@ for case in ("Claude", "profile", "main home", "Codex", "both", "prod", "Claude 
             git("commit","-qm","Make setup easier (#42)")
             git("commit","--allow-empty","-qm","Merge pull request #43 from example/work","-m","Welcome new users")
         env["TARGET"] = git("rev-parse","HEAD")
-        if case in ("profile", "main home"):
+        if case in shared_cases:
             profile_checks()
         if case in ("both", "prod"):
             git("tag", "prod", old)
@@ -525,10 +539,10 @@ for case in ("Claude", "profile", "main home", "Codex", "both", "prod", "Claude 
                       "Codex rollback keeps Claude")
         else:
             run(yes="yes")
-        if case in ("profile", "main home"):
+        if case in shared_cases:
             check("Claude updated" in out and (home / "Orca profile/plugins").is_symlink()
                   and (root.parent / env["TARGET"][:12] / "note").read_text() == "after",
-                  case + " updates the shared cache from a profile install path")
+                  case + " updates the shared cache and preserves the profile link")
         private = lambda files: {p:v for p,v in files.items() if p.parts[0] in (".orca", ".zeroe-agentic")}
         check(private(snapshot()) == private(before) and not (home / "bot-install").exists()
               and "orca " not in calls(), case + " never calls a bot installer or touches bots, trust or runs")

@@ -291,24 +291,31 @@ def check_claude_tree(folder):
 
 def apply_claude(change):
     kit = change.kit
-    base = claude_plugins(kit.home)
+
+    def checked_base():
+        # The store lock does not pin the profile link used by the Claude CLI.
+        folder = claude_plugins(kit.home)
+        if kit.root.parent != folder / CLAUDE_CACHE:
+            raise Refused("The Claude plugins folder changed. Review the update again.")
+        return folder
+
+    base = checked_base()
     settings = kit.home / "settings.json"
     known = base / "known_marketplaces.json"
     files = [known, base / "installed_plugins.json", settings]
     catalog = base / "marketplaces/zeroe"
     paths = [kit.root.parent] if kit.local else [kit.root.parent, catalog]
-    if kit.root.parent != base / CLAUDE_CACHE:
-        raise Refused("The Claude plugins folder changed. Review the update again.")
     with setup.kit_install_lock(base), tempfile.TemporaryDirectory(dir=base) as tmp:
         check_claude_tree(base)
         scratch = Path(tmp)
 
         def plugin(*args):
+            checked_base()
             rc, _ = setup.run(["claude", "plugin", *args], cwd=tmp, timeout=setup.FIX_TIMEOUT,
                               env=dict(os.environ, CLAUDE_CONFIG_DIR=str(kit.home), DISABLE_AUTOUPDATER="1"))
             if rc != 0:
                 raise Refused("Claude plugin %s failed. Check Claude Code and marketplace access." % args[0])
-            check_claude_tree(base)
+            check_claude_tree(checked_base())
 
         with setup.kit_backup([(p, scratch) for p in paths], files, scratch):
             if change.move:
