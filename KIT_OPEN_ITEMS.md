@@ -1,6 +1,6 @@
 # Agent-Stack open work
 
-**Last reconciled** 17 December 2026 (reconciled sessions 243 and 244, merges cd2a9e0 and a093ce0). Session 223 came with the import. Its decisions remain under OQ-831, OQ-832 and OQ-833.
+**Last reconciled** 18 December 2026 (reconciled sessions 245, 246 and 247, merges 4789c20, 693e96d and 71ac294). Session 223 came with the import. Its decisions remain under OQ-831, OQ-832 and OQ-833.
 
 Archive ID floors, KIT-656, OQ-830, V-55, BUG-39
 
@@ -23,9 +23,26 @@ KIT numbers identify work. P numbers are archived plan lines, G and C identify g
 
 Keep the same Home for an idle run. Replacing it may leave the run unbound even with queued files. For an owner-requested replacement, verify the checkpoint and Orca’s transfer receipt for the same bot and run. If ownership is unclear, stop without rebinding. See the [Home handover procedure](skills/coordinate/2026-12-17-home-chat.md#owner-requested-home-refresh-after-hook-approval).
 
+### Worker reviews
+
+- **KIT-691 · Clarify reviewer independence** (low, session 245, new-1) — On the next change to [setup-mac](skills/setup-mac/SKILL.md), replace “optional reviewers” with “Reviewers stay read-only and separate from the builder”.
+- **KIT-692 · Read the full review record** (low, session 245, new-2) — On the next [documentation](skills/documentation/SKILL.md) change, read the pull request’s `## Reviews` section when compiling the change record. The skill reads only the old review lines.
+- **KIT-693 · Explain the review setting** (low, session 245, new-3) — On the next [new-project](skills/new-project/SKILL.md) change, name `loop.workerReviews` alongside `loop.mode`.
+- **KIT-694 · Test routing for review requests** (medium, session 245, new-4) — On the next [coordinate evaluation](evals/coordinate/) change, test that plain-language requests to switch reviews on or off and to request a review reach `/coordinate`. Only the description text is checked today.
+- **KIT-695 · Measure review times** (low, session 245, new-5) — After five worker pull requests under decision 122, time more runs including a longer Codex review before reporting a median.
+- **KIT-696 · Distinguish wording edits from rule changes** (low, session 245, new-6) — When a skipped review is returned for wording alone, check whether the size helper can recognise such edits in rule and skill files. Allow a skip only if it can. With `--codex` the helper never returns `docs`.
+- **KIT-697 · Enforce the draft hold in terminal mode** (low, session 245, new-7) — At the next merge-check task, seek owner approval for a separate change to check draft status in `merge-check.sh` or the terminal merge step. The written rule and GitHub already hold drafts.
+- **KIT-698 · Count drafts as unfinished** (low, session 245, new-8) — On the next [watch-workers](skills/watch-workers/SKILL.md) change, treat an open draft as work in progress.
+
 ### CI
 
 - **KIT-686 · Watch for another timeout after checkout** (low, 17 Dec 2026, batch follow-up) — Open. On 17 December the `review-pr` job on `main` at `cdb660a` passed its tests, then hung in GitHub’s post-checkout step and hit the time limit. A rerun passed. Investigate only if this happens again.
+- **KIT-699 · Report skipped guard tests accurately** (low, session 246, new-1) — On the next [review script](skills/coordinate/2026-12-06-review-pr.sh) change, distinguish skipped guard and adapter tests from tests that ran. The shard map lists both even when CI skips them.
+
+### Kit descriptions
+
+- **KIT-700 · Align project bot guidance** (low, session 247, new-1) — When the [kit guide](docs/guide/2026-12-12-kit-guide.md) or [starter README](templates/project/README.md) next changes, replace wording that suggests a separate coordinator.
+- **KIT-701 · Check the four copies of the kit description** (low, session 247, new-2) — At the next GitHub About change, check the README, both plugin manifests and the marketplace entry against the same description to catch drift.
 
 ### Before the first release
 
@@ -455,6 +472,114 @@ These follow-ups add no release gates.
 - Keep scanning the helpers but omit their separate labels alongside that script. Separate labels split one review into two on this Mac.
 - To undo, remove the helper exception in `app_name`.
 
+**OQ-891 · How can Codex run read-only reviews?** (18 Dec 2026, session 245, new-oq-1)
+
+- Use native subagents, the review adapter or no automatic reviews.
+- Use the adapter. Native subagents inherit full access. A short trial caught the intended issue and left the checkout unchanged.
+- To undo, return Codex to reviews on request in the worker rules.
+
+**OQ-892 · How should the builder select reviewers?** (18 Dec 2026, session 245, new-oq-2)
+
+- Add path rules or use the existing size helper.
+- Use the helper and the design reviewer’s screen list so file selection rules stay in one place.
+- To undo, change the reviewer selection step in the worker rules.
+
+**OQ-893 · Where should the review switch live?** (18 Dec 2026, session 245, new-oq-3)
+
+- Create a separate store or reuse run settings.
+- Keep `settings.worker_reviews` in the existing run state to avoid a second store. Support `init --reviews`, the `reviews` command and the `loop.workerReviews` profile default. Include the setting in each worker spec.
+- To undo, remove the command and spec line and always run applicable reviews.
+
+**OQ-894 · How often should the coordinator return a finding?** (18 Dec 2026, session 245, new-oq-4)
+
+- Return it until fixed or return it once.
+- Return it once. Decide and log any recurrence under step c to avoid an endless loop. Reviews cannot authorise a merge.
+- To undo, revise “Once per finding” in the coordinator’s rare cases, step d.1.
+
+**OQ-895 · How should contested findings and unrun reviews be handled?** (18 Dec 2026, session 245, new-oq-5)
+
+- Return them to the builder or accept them with a record.
+- Accept a reasoned contest or an honest `not run` as the task allows. Record it in the round log and owner’s summary.
+- To undo, change “Accepted” in rare cases, step d.1.
+
+**OQ-896 · Which size helper flags apply?** (18 Dec 2026, session 245, new-oq-6)
+
+- Use the same flags everywhere or select them by worker and repository.
+- Use `--codex` for Codex workers to retain security review. Add `--kit` only when the plugin manifest on `origin/main` names `zeroe-agentic`.
+- To undo, change step 2 of the review instructions in the worker rules.
+
+**OQ-897 · Where should the long suites finish?** (18 Dec 2026, session 245, new-oq-7)
+
+- Complete the coordinate and guard suites locally or leave full runs to CI.
+- The coordinator stopped the partial local runs because CI covered both suites for this change.
+- To repeat the full verification locally, run both test scripts to completion.
+
+**OQ-898 · Which changes qualify for a review skip?** (18 Dec 2026, session 245, new-oq-8)
+
+- Accept any wording change or require size `docs` without `--codex`.
+- Require `docs` using the coordinator’s check. QA found conflicting rules and wording in skills or rules can change behaviour.
+- To undo, broaden the skip in both the worker rules and rare cases, step d.1.
+
+**OQ-899 · Where should the draft hold be enforced?** (18 Dec 2026, session 245, new-oq-9)
+
+- Rely on written instructions alone or enforce them in Home too.
+- Make `home-merge` require `isDraft` to be exactly `false`. This makes the hold testable as requested and covers missing data.
+- To undo, remove the Home check and its test together.
+
+**OQ-900 · How should the copy scan handle three intentional copies?** (18 Dec 2026, session 245, new-oq-10)
+
+- Undo the edits or mark the copies.
+- Add `jscpd:ignore` markers with reasons. The scan flagged required identical wording and the core rules already use this convention.
+- To undo, remove the markers.
+
+**OQ-901 · Should CI skip whole jobs or just guard scripts?** (18 Dec 2026, session 246, new-oq-1)
+
+- Skip the matrix jobs or keep them running while omitting the scripts.
+- Keep the jobs so validation, script counts and the live read still run. Successful jobs satisfy the existing final check.
+- To undo, revert the workflow change.
+
+**OQ-902 · Which files trigger guard tests?** (18 Dec 2026, session 246, new-oq-2)
+
+- Include the workflow itself or limit the list to files the tests depend on.
+- Use the ten inputs the tests read. These are the guard, adapter, both tests, workspace and profile helpers, hook configuration, core rules hook, session register and pre-push hook. Workflow-only changes still run map validation.
+- To undo, edit `guard_inputs` in the workflow.
+
+**OQ-903 · How can CI preserve the live read when guard tests are skipped?** (18 Dec 2026, session 246, new-oq-3)
+
+- Isolate the case in the test or repeat the read in the workflow.
+- Have the final guard shard run the same case with the same credentials only on a skip. The test cannot run that case alone and was outside scope.
+- To undo, revert the workflow step and restore unconditional guard tests.
+
+**OQ-904 · What should CI do when it cannot identify changes?** (18 Dec 2026, session 246, new-oq-4)
+
+- Skip on uncertainty or run both tests.
+- Run both to avoid missing a relevant change on a missing commit, unexpected checkout or event, or failed diff. Count both paths of a rename.
+- To undo, revert the workflow’s change detection.
+
+**OQ-905 · When should the description edits land relative to PR #27?** (18 Dec 2026, session 247, new-oq-1)
+
+- Commit immediately and resolve conflicts later or draft first and wait.
+- Draft first, then rebase and commit after PR #27 merged. The task required this order because the newer review wording touched the same files.
+- No reversal is needed for the completed sequencing step.
+
+**OQ-906 · Did the wording-only review skip still apply?** (18 Dec 2026, session 247, new-oq-2)
+
+- Follow the original skip or apply decision 122 after it merged.
+- Run QA, reuse and security reviews. The manifests gave size `rules`, so the coordinator’s check would reject a skip. See V-56.
+- No reversal is needed for the reviews. Their edits affected wording only.
+
+**OQ-907 · How much should the plugin descriptions include?** (18 Dec 2026, session 247, new-oq-3)
+
+- Retain a third sentence or match the two GitHub About sentences.
+- Match About to meet the two-sentence limit. Keep reviews, setup and release details in the README.
+- To undo, revert the three description lines.
+
+**OQ-908 · Which wording should survive the overlap with PR #27?** (18 Dec 2026, session 247, new-oq-4)
+
+- Keep the earlier stage rows or use the new project bot wording.
+- Use the new rows because they cover the same review steps. Retain the principle from PR #27 with “project bot” for consistency.
+- To undo, revert the README edits from session 247.
+
 ## Decided by the owner
 
 **OQ-886 · Which workers may proceed while the completed-turn check remains unproved?** (17 Dec 2026, reconciliation through session 242)
@@ -462,6 +587,12 @@ These follow-ups add no release gates.
 - Options were Claude workers, Codex workers or waiting.
 - The owner allowed Codex workers for this reconciliation, KIT-667 (other Codex callers) and KIT-677 (Orca hook wording) so these tasks can proceed while KIT-674 remains open.
 - To undo, pause Codex starts again.
+
+**OQ-909 · Who could merge the workflow change in PR #29?** (18 Dec 2026, session 246)
+
+- The owner could merge it personally or ask the project manager to merge it.
+- The owner approved the workflow change by asking the project manager to merge PR #29. This approval applied only to that pull request.
+- To undo the change, submit a workflow revert for owner approval.
 
 ## Resolved (carried for the resolution trail)
 
@@ -485,3 +616,6 @@ These follow-ups add no release gates.
 - **KIT-683 · Validate marketplace receipts** — RESOLVED (session 242, merged 17 Dec 2026). PR #22, merge commit 05d42b8, corrected false repair and rollback in offline Git tests. See BUG-49.
 - **KIT-667 · Check other Codex callers** (session 231, new-1) — RESOLVED (session 243, merged 17 Dec 2026). PR #25, merge commit cd2a9e0, kept Orca’s copy as the only automatic choice. When it is missing or unsafe, the tools stop with instructions to install Codex in Orca and repeat the control checks. See BUG-50.
 - **KIT-677 · Describe Orca’s own hooks in plain language** — RESOLVED (session 244, merged 17 Dec 2026). PR #23, merge commit a093ce0, grouped the hooks on this Mac and explained when Claude Code calls Orca. The warning asks the owner to check what the script sends and where before approving it.
+- **KIT-688 · Have building agents run their own reviews** — RESOLVED (session 245, merged 18 Dec 2026). PR #27, merge commit 4789c20, implemented decision 122 for Claude Code and Codex. Workers report independent reviews before marking a draft ready.
+- **KIT-689 · Run guard tests only when needed** — RESOLVED (session 246, merged 18 Dec 2026). PR #29, merge commit 693e96d, made guard and adapter tests conditional while keeping the live read on every run. See OQ-909.
+- **KIT-690 · Describe the current kit** — RESOLVED (session 247, merged 18 Dec 2026). PR #30, merge commit 71ac294, aligned the README and plugin descriptions with the one-bot-per-project model and documented the review flow in the README.

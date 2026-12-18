@@ -12,11 +12,11 @@ distinct:
 
 Archive floor V-55. No documentation concern numbers were used before import.
 
-Sessions 235 and 237–244 reported no variances or documentation concerns. The [open items](KIT_OPEN_ITEMS.md#one-bot-per-project) track the outstanding Codex checks.
+Sessions 235 and 237–246 reported no variances or documentation concerns. The [open items](KIT_OPEN_ITEMS.md#one-bot-per-project) track the outstanding Codex checks.
 
 ## Shipped / operational variances (`V-#`)
 
-_None._
+**V-56 · Review requirements changed during the task** — Resolved (18 Dec 2026, [session 247](docs/briefs/SESSION-247-close-out.md), new-v-1, PR #30, 71ac294). The spec called for skipping reviews on wording alone. Decision 122 merged during the task and the size helper classified the plugin manifests as `rules`. The builder ran QA, reuse and security reviews. All three passed. See [OQ-906](KIT_OPEN_ITEMS.md#decided-by-the-project-manager).
 
 ## Documentation concerns (`VAR-#`)
 
