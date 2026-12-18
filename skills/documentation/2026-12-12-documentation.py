@@ -80,21 +80,40 @@ def show(ref, path):
 
 # ---------- reading the record ----------
 
-def section(text, title):
+def outside_fences(lines):
+    """Ignore example headings and verdicts in fenced Markdown code blocks."""
+    fence = ""
+    for line in lines:
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+        if not fence:
+            if marker:
+                fence = marker[1]
+            else:
+                yield line
+        elif marker and marker[1].startswith(fence) and not marker[2].strip():
+            fence = ""
+
+
+def section(text, title, *, exact_h2=False):
     """The body of the first Markdown heading whose text starts with title, up to the next heading
-    of the same or a higher level."""
+    of the same or a higher level. For an exact level-two heading, distinguish absent from empty."""
     lines = text.splitlines()
+    if exact_h2:
+        lines = list(outside_fences(lines))
     for i, line in enumerate(lines):
         m = re.match(r"^(#{1,6})\s+(.*)$", line)
-        if m and m.group(2).strip().lower().startswith(title.lower()):
-            level, out = len(m.group(1)), []
-            for nxt in lines[i + 1:]:
-                h = re.match(r"^(#{1,6})\s", nxt)
-                if h and len(h.group(1)) <= level:
-                    break
-                out.append(nxt)
-            return "\n".join(out).strip()
-    return ""
+        if not m or not m.group(2).strip().lower().startswith(title.lower()):
+            continue
+        if exact_h2 and (m.group(1) != "##" or m.group(2).strip().lower() != title.lower()):
+            continue
+        level, out = len(m.group(1)), []
+        for nxt in lines[i + 1:]:
+            h = re.match(r"^(#{1,6})\s", nxt)
+            if h and len(h.group(1)) <= level:
+                break
+            out.append(nxt)
+        return "\n".join(out).strip()
+    return None if exact_h2 else ""
 
 
 def first_paragraph(text):
@@ -117,6 +136,9 @@ SUBJECT_PR_RE = re.compile(r"(?:\(#(\d+)\)\s*$|^Merge pull request #(\d+)\b)")
 PR_LINE_RE = re.compile(r"(?m)^\*\*PR:\*\*\s*#(\d+)")
 REVIEW_RE = re.compile(r"^Coordinator review: (PASS|BLOCKED) at ([0-9a-f]{40})")
 WORKER_REVIEW_RE = re.compile(r"(?m)^Worker review: (\S+) PASS at ([0-9a-f]{40})")
+ROLE_RE = re.compile(r"(?i)^(?:[-*+]\s+)?((?:qa|reuse|security|design)-reviewer)\b")
+VERDICT_RE = re.compile(r"^(?:\(?(?:at |on )?[0-9a-f]{7,40}\)?[ :—–-]+)?(PASS|BLOCKED|not run|pending|skipped)\b")
+ROUND_RE = re.compile(r"(?i)\b(?:fix rounds?\s*[:#]?\s*([0-2])|([0-2]) fix rounds?)\b")
 BOOKKEEPING_RE = re.compile(r"(?i)^(Merge Ledger reconcile|Reconcile Ledger|Merge .*ledger-reconcile-)")
 
 
@@ -131,6 +153,57 @@ def asked_line(text):
 
 def table_cells(line):
     return [c.strip() for c in line.strip().strip("|").split("|")]
+
+
+def review_record(body, comments):
+    reviews = section(body, "Reviews", exact_h2=True)
+    if reviews is None:
+        for c in reversed(comments):
+            m = REVIEW_RE.match(c.get("body") or "")
+            if m:
+                return "Coordinator review: %s at %s" % (m.group(1), m.group(2)[:12])
+        workers = WORKER_REVIEW_RE.findall(body)
+        return "; ".join("Worker review: %s PASS at %s" % (w, s[:12]) for w, s in workers) or NOT_RECORDED
+
+    # Decision 122 uses both bullets and tables. Keep only known roles and results,
+    # never the explanation, finding text or author supplied in a pull request.
+    results, headers, summary = {}, [], []
+    for line in reviews.splitlines():
+        line = clean(line).replace("`", "")
+        # A pipe in a bullet belongs to its finding, even if the next word is PASS.
+        table = line.startswith("|") or (not line.startswith(("-", "*", "+")) and
+                                         (headers or line.partition("|")[0].strip().lower() == "reviewer"))
+        cells = table_cells(line) if table else [line.partition("|")[0]]
+        if len(cells) == 1:
+            headers = []
+            rounds = ROUND_RE.match(cells[0].lstrip("-* "))
+            if rounds:
+                summary.append("fix rounds: " + (rounds[1] or rounds[2]))
+        elif cells[0].lower() == "reviewer":
+            headers = [c.lower() for c in cells]
+            continue
+        role = ROLE_RE.match(cells[0])
+        if not role:
+            continue
+        row = dict(zip(headers, cells))
+        field = cells[0][role.end():].lstrip(" :—–-")
+        if len(cells) > 1:
+            field = next((v for k, v in row.items() if "verdict" in k or k == "result"), cells[1])
+        steps = []
+        for step in re.split(r"→|->", field):
+            verdict = VERDICT_RE.match(step.strip())
+            if not verdict:
+                break
+            steps.append(verdict[1])
+        if not steps:
+            continue
+        rounds = ROUND_RE.search(field)
+        count = (rounds[1] or rounds[2]) if rounds else row.get("fix rounds")
+        if count in ("0", "1", "2"):
+            steps[-1] += " (%s fix round%s)" % (count, "" if count == "1" else "s")
+        results.setdefault(role[1].lower(), []).extend(steps)
+    entries = [role + " " + " → ".join(steps) for role, steps in results.items()]
+    return "; ".join(entries + summary) or NOT_RECORDED
 
 
 def prd_changes_asked(prd, added_lines):
@@ -335,15 +408,7 @@ def build_entry(sha, repo, gh):
     why = first_paragraph(section(brief, "Goal")) or first_paragraph(section(body, "Why")) \
         or first_paragraph(section(prd, "1. Problem")) or NOT_RECORDED
     rules = rules_in(closeout) or rules_in(body) or rules_in(prd)
-    review = NOT_RECORDED
-    for c in (pr or {}).get("comments") or []:
-        m = REVIEW_RE.match(c.get("body") or "")
-        if m:
-            review = "Coordinator review: %s at %s" % (m.group(1), m.group(2)[:12])
-    if review == NOT_RECORDED:
-        workers = WORKER_REVIEW_RE.findall(body)
-        if workers:
-            review = "; ".join("Worker review: %s PASS at %s" % (w, s[:12]) for w, s in workers)
+    review = review_record(body, (pr or {}).get("comments") or [])
     disposition = ""
     dm = re.search(r"(?m)^\*\*Disposition:\*\*\s*(.+)$", closeout)
     if dm:

@@ -208,6 +208,54 @@ check "rules: a removed rule is gone" hasnt "$TMP/rules.md" "Refund window"
 
 check "refuses a ref that starts with -" test "$(run entry --all >/dev/null 2>&1; echo $?)" = 2
 check "refuses a bad repo name" test "$( (cd "$R" && python3 -I "$DOC" entry "$M1" --repo 'no good' --offline) >/dev/null 2>&1; echo $?)" = 2
+# Decision 122: use the review record even when older evidence disagrees.
+python3 -I -c '
+import json, sys
+path = sys.argv[1]
+pr = json.load(open(path))
+pr["body"] += """
+## Reviews
+- **qa-reviewer** — BLOCKED (1 blocking) → PASS. Private detail %s
+- reuse-reviewer at abc1234: PASS, fix rounds: 1
+- unknown-reviewer: PASS
+| Reviewer | Commit reviewed | Final verdict line | Fix rounds | Open |
+|---|---|---|---|---|
+| security-reviewer | abc1234 | `BLOCKED (1 blocking)` | — | 2 fix rounds allowed |
+| security-reviewer, recheck | def1234 | `PASS (0 blocking, 1 not run)` | 2 | — |
+| design-reviewer | — | not run: no screen | — | — |
+| qa-reviewer | — | — | — | PASS would be premature |
+## Timing
+qa-reviewer: BLOCKED
+""" % sys.argv[2]
+json.dump(pr, open(path, "w"))
+' "$TMP/prs/pr-12.json" "$tok"
+reviews="qa-reviewer BLOCKED → PASS; reuse-reviewer PASS (1 fix round); security-reviewer BLOCKED → PASS (2 fix rounds); design-reviewer not run"
+run entry "$M1" > "$TMP/reviews.md"
+check "reviews: only roles, verdicts and rounds in the section, ahead of the coordinator comment" grep -Fx -- "- Review: $reviews" "$TMP/reviews.md"
+run range "$START" "$M1" --json > "$TMP/reviews.json"
+check "reviews: JSON has the same results without free text" python3 -I -c '
+import json, sys
+assert json.load(open(sys.argv[1]))[0]["review"] == sys.argv[2]
+' "$TMP/reviews.json" "$reviews"
+legacy="Worker review: qa-reviewer PASS at 1111111111111111111111111111111111111111"
+printf '{"body":"%s\\n## Reviews archive"}\n' "$legacy" > "$TMP/prs/pr-14.json"
+run entry "$M2" > "$TMP/legacy.md"
+check "reviews: without the exact heading, keep the worker line" grep -Fx -- "- Review: Worker review: qa-reviewer PASS at 111111111111" "$TMP/legacy.md"
+printf '{"body":"%s\\n## Reviews\\n## Timing"}\n' "$legacy" > "$TMP/prs/pr-14.json"
+run entry "$M2" > "$TMP/empty.md"
+check "reviews: an empty section cannot inherit a stale PASS" grep -Fx -- "- Review: not recorded" "$TMP/empty.md"
+printf '%s\n' '{"body":"## Reviews\n- qa-reviewer: BLOCKED\nFix rounds: 0"}' > "$TMP/prs/pr-14.json"
+run entry "$M2" > "$TMP/blocked.md"
+check "reviews: retain an open blocker and a shared round count" grep -Fx -- "- Review: qa-reviewer BLOCKED; fix rounds: 0" "$TMP/blocked.md"
+printf '%s\n' '{"body":"## Reviews\n- qa-reviewer: BLOCKED (1 blocking) | PASS would be premature\n- security-reviewer: BLOCKED. Check the pipeline A | B."}' > "$TMP/prs/pr-14.json"
+run entry "$M2" > "$TMP/pipes.md"
+check "reviews: pipes in findings cannot replace or hide a verdict" grep -Fx -- "- Review: qa-reviewer BLOCKED; security-reviewer BLOCKED" "$TMP/pipes.md"
+printf '%s\n' '{"body":"## Reviews\n- qa-reviewer (`abc1234`): BLOCKED → PASS"}' > "$TMP/prs/pr-14.json"
+run entry "$M2" > "$TMP/commit.md"
+check "reviews: parenthesized commit before verdicts" grep -Fx -- "- Review: qa-reviewer BLOCKED → PASS" "$TMP/commit.md"
+printf '%s\n' '{"body":"```md\n## Reviews\n- qa-reviewer: PASS\n```\n## Reviews\n~~~\n## Example\n- reuse-reviewer: PASS\n~~~\n- qa-reviewer: BLOCKED"}' > "$TMP/prs/pr-14.json"
+run entry "$M2" > "$TMP/examples.md"
+check "reviews: fenced examples cannot start or end the section or supply results" grep -Fx -- "- Review: qa-reviewer BLOCKED" "$TMP/examples.md"
 check "no gh call was made" test ! -e "$TMP/gh-called"
 
 # Quoted data: the renderer fences its output between two marker lines, and no entry can forge one.
