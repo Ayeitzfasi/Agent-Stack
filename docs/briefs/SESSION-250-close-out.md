@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-18 · **Brief:** [BRIEF-session-250-watch-workers-draft.md](./BRIEF-session-250-watch-workers-draft.md) · **Branch:** `session-250-kit698-watch-workers-draft`
 **Disposition:** DONE, not merged yet. Reviews and final CI follow on the pull request.
-**PR:** Pending
+**PR:** #33 — “Session 250: Count open drafts as work in progress in watch-workers (KIT-698)”
 **Effort:** Active time and tokens unmeasured because the worker has no session meter.
 
 ## What changed
