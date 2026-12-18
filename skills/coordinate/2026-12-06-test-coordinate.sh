@@ -1044,6 +1044,10 @@ wf_pr 50 "$W" "$WF" "$WF        env:
           NPM_TOKEN: \${{ secrets.NPM_TOKEN }}
 "
 check "merge-check 51: adds a secret -> owner" sh -c "'$MERGE' '$GH/50' | grep -q '^owner: it adds a secret'"
+# KIT-705: merge-check scans all added lines for secrets before it checks deploy jobs.
+starter=.github/workflows/2026-12-06-checks-and-release.yml
+wf_pr 50 "$starter" "" "$(cat "$ROOT/templates/project/$starter")"$'\n' added
+check "merge-check 705: the whole starter adds no secret, then its deploy job -> owner" sh -c "'$MERGE' '$GH/50' | grep -q '^owner: it adds or changes the job deploy in '"
 wf_pr 50 "$W" "$WF" "$WF        env:
           GH_TOKEN: \${{ github.token }}
 "

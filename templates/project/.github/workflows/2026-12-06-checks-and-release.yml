@@ -12,7 +12,7 @@
 # Rules for this file:
 # - Read only by default. A job that needs more asks for it in its own permissions block.
 # - Every action is pinned to a full commit SHA, with its version in a comment.
-# - No secret values here. A secret is named, as secrets.NAME. A production secret's value
+# - Refer to each secret by name only. A production secret's value
 #   lives only in the production environment (Settings, Environments, production), limited to
 #   the prod branch. See "Where the deploy secrets go" in README.md.
 # - After green CI the coordinator runs merge-check.sh. A deploy job change goes to a person.
@@ -122,7 +122,7 @@ jobs:
     timeout-minutes: 30
     # The production environment is where the repo can require a person's approval before
     # this job runs, and where the deploy secrets live. GitHub makes it on the first run if it
-    # does not exist yet, with no approval rule and no secrets.
+    # does not exist yet, with no secrets or approval rule.
     environment: production
     concurrency:
       group: deploy-production
@@ -143,13 +143,11 @@ jobs:
           persist-credentials: false
 
       # The project replaces this step with its host's deploy step, and removes the exit 1.
-      # Name each secret it needs, for example:
-      #   env:
-      #     DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
-      # and put the value only in the production environment (Settings, Environments,
-      # production), limited to the prod branch. Never in repository secrets, never in this
-      # file. On a plan without environments, keep no deploy secret in GitHub at all. See
+      # Name each secret the deploy step needs. For an example, see
       # "Where the deploy secrets go" in README.md.
+      # Put the value only in the production environment (Settings, Environments,
+      # production), limited to the prod branch. Never in repository secrets, never in this
+      # file. On a plan without environments, keep no deploy secret in GitHub at all.
       # Pin any action it uses to a full commit SHA, with its version in a comment.
       - name: Deploy (placeholder, fill in for this project's host)
         run: |
