@@ -80,10 +80,26 @@ def show(ref, path):
 
 # ---------- reading the record ----------
 
+def outside_fences(lines):
+    """Ignore example headings and verdicts in fenced Markdown code blocks."""
+    fence = ""
+    for line in lines:
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+        if not fence:
+            if marker:
+                fence = marker[1]
+            else:
+                yield line
+        elif marker and marker[1].startswith(fence) and not marker[2].strip():
+            fence = ""
+
+
 def section(text, title, *, exact_h2=False):
     """The body of the first Markdown heading whose text starts with title, up to the next heading
     of the same or a higher level. For an exact level-two heading, distinguish absent from empty."""
     lines = text.splitlines()
+    if exact_h2:
+        lines = list(outside_fences(lines))
     for i, line in enumerate(lines):
         m = re.match(r"^(#{1,6})\s+(.*)$", line)
         if not m or not m.group(2).strip().lower().startswith(title.lower()):
@@ -121,7 +137,7 @@ PR_LINE_RE = re.compile(r"(?m)^\*\*PR:\*\*\s*#(\d+)")
 REVIEW_RE = re.compile(r"^Coordinator review: (PASS|BLOCKED) at ([0-9a-f]{40})")
 WORKER_REVIEW_RE = re.compile(r"(?m)^Worker review: (\S+) PASS at ([0-9a-f]{40})")
 ROLE_RE = re.compile(r"(?i)^(?:[-*+]\s+)?((?:qa|reuse|security|design)-reviewer)\b")
-VERDICT_RE = re.compile(r"^(?:(?:at |on )?[0-9a-f]{7,40}[ :—–-]+)?(PASS|BLOCKED|not run|pending|skipped)\b")
+VERDICT_RE = re.compile(r"^(?:\(?(?:at |on )?[0-9a-f]{7,40}\)?[ :—–-]+)?(PASS|BLOCKED|not run|pending|skipped)\b")
 ROUND_RE = re.compile(r"(?i)\b(?:fix rounds?\s*[:#]?\s*([0-2])|([0-2]) fix rounds?)\b")
 BOOKKEEPING_RE = re.compile(r"(?i)^(Merge Ledger reconcile|Reconcile Ledger|Merge .*ledger-reconcile-)")
 
@@ -153,7 +169,11 @@ def review_record(body, comments):
     # never the explanation, finding text or author supplied in a pull request.
     results, headers, summary = {}, [], []
     for line in reviews.splitlines():
-        cells = table_cells(clean(line).replace("`", ""))
+        line = clean(line).replace("`", "")
+        # A pipe in a bullet belongs to its finding, even if the next word is PASS.
+        table = line.startswith("|") or (not line.startswith(("-", "*", "+")) and
+                                         (headers or line.partition("|")[0].strip().lower() == "reviewer"))
+        cells = table_cells(line) if table else [line.partition("|")[0]]
         if len(cells) == 1:
             headers = []
             rounds = ROUND_RE.match(cells[0].lstrip("-* "))

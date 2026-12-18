@@ -247,6 +247,15 @@ check "reviews: an empty section cannot inherit a stale PASS" grep -Fx -- "- Rev
 printf '%s\n' '{"body":"## Reviews\n- qa-reviewer: BLOCKED\nFix rounds: 0"}' > "$TMP/prs/pr-14.json"
 run entry "$M2" > "$TMP/blocked.md"
 check "reviews: retain an open blocker and a shared round count" grep -Fx -- "- Review: qa-reviewer BLOCKED; fix rounds: 0" "$TMP/blocked.md"
+printf '%s\n' '{"body":"## Reviews\n- qa-reviewer: BLOCKED (1 blocking) | PASS would be premature\n- security-reviewer: BLOCKED. Check the pipeline A | B."}' > "$TMP/prs/pr-14.json"
+run entry "$M2" > "$TMP/pipes.md"
+check "reviews: pipes in findings cannot replace or hide a verdict" grep -Fx -- "- Review: qa-reviewer BLOCKED; security-reviewer BLOCKED" "$TMP/pipes.md"
+printf '%s\n' '{"body":"## Reviews\n- qa-reviewer (`abc1234`): BLOCKED → PASS"}' > "$TMP/prs/pr-14.json"
+run entry "$M2" > "$TMP/commit.md"
+check "reviews: parenthesized commit before verdicts" grep -Fx -- "- Review: qa-reviewer BLOCKED → PASS" "$TMP/commit.md"
+printf '%s\n' '{"body":"```md\n## Reviews\n- qa-reviewer: PASS\n```\n## Reviews\n~~~\n## Example\n- reuse-reviewer: PASS\n~~~\n- qa-reviewer: BLOCKED"}' > "$TMP/prs/pr-14.json"
+run entry "$M2" > "$TMP/examples.md"
+check "reviews: fenced examples cannot start or end the section or supply results" grep -Fx -- "- Review: qa-reviewer BLOCKED" "$TMP/examples.md"
 check "no gh call was made" test ! -e "$TMP/gh-called"
 
 # Quoted data: the renderer fences its output between two marker lines, and no entry can forge one.
