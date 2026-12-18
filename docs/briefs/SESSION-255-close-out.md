@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-18 · **Brief:** [BRIEF-session-255-run-codex-model-effort.md](./BRIEF-session-255-run-codex-model-effort.md) · **Branch:** `session-255-kit704-run-codex-model-effort`
 **Disposition:** DONE, not merged yet.
-**PR:** Pending
+**PR:** #40 — “Session 255: Set the Codex worker model and effort per run (KIT-704)”
 **Effort:** Not measured because no active-time or token meter was available.
 
 ## What changed
@@ -14,7 +14,7 @@
 - Codex worker settings: A run can select a valid model ID and medium or high effort. Without a model, Home leaves both choices to the account (`skills/coordinate/2026-12-06-round-state.py`).
 
 ## Tests
-- `python3 -I skills/coordinate/2026-12-17-test-home-chat.py` passed 7, 0 wrong. Last line `OK (skipped=1)`. The standalone command skips the isolated Home class. Against the original State code the new test failed on the unknown command, 6 passed, 1 wrong. Last line `FAILED (failures=1, skipped=1)`.
+- `python3 -I skills/coordinate/2026-12-17-test-home-chat.py` passed 7, 0 wrong. Last line `OK (skipped=1)`. The standalone command skips the isolated Home class. Against the original State code the new test failed on the unknown command, 6 passed, 1 wrong. The missing-run regression also failed before the lock check, 6 passed, 1 wrong. Both ended `FAILED (failures=1, skipped=1)`.
 - `bash skills/coordinate/test-home-chat-loop.sh` passed 37, 0 wrong. Last line `OK`. This covers the skipped class with simulated GitHub and Orca, including a high project effort over an account default of medium.
 - `bash skills/coordinate/2026-12-12-test-stuck-workers.sh` passed 101, 0 wrong. Last line `All checks passed.`
 - `python3 -I skills/coordinate/2026-12-12-share-scan.py scan --base origin/main --head HEAD` and the private repeat with `--words /dev/stdin` passed 2, 0 wrong. Both ended `share-scan: no secret and no personal detail in the lines origin/main...HEAD adds.`
