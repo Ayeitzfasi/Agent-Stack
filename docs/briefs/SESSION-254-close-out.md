@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-18 · **Brief:** [BRIEF-session-254-starter-workflow-no-secret.md](./BRIEF-session-254-starter-workflow-no-secret.md) · **Branch:** `session-254-kit705-starter-workflow-no-secret`
 **Disposition:** DONE, not merged yet. The starter clears the secret rule.
-**PR:** Pending
+**PR:** #39 — “Session 254: Move the starter deploy secret example to the README (KIT-705)”
 **Effort:** Not measured because active time and token counts are unavailable.
 
 ## What changed
