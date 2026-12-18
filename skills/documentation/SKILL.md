@@ -51,7 +51,7 @@ Add `--json` for the same entries as rows (the shape the context graph will stor
 | Why | the brief's Goal (the brief restates the task's spec), else the pull request's `## Why`, else the PRD's problem; `not recorded` otherwise |
 | Business rules | a `Business rules` section in the close-out, else the pull request description, else the PRD |
 | Decisions | decision numbers the close-out, brief or pull request names; and the rows the merge added to the decisions log |
-| Optional review | the newest `Coordinator review: PASS\|BLOCKED at <sha>` comment on the pull request, else the worker's own `Worker review:` lines |
+| Optional review | Read reviewer roles, verdicts and fix rounds from `## Reviews` in the pull request description. Only if that section is absent, use the newest `Coordinator review: PASS\|BLOCKED at <sha>` comment, then `Worker review:` lines as a fallback. A PASS records a review result and never authorizes a merge. |
 | Sources | links to the merge commit, the close-out, the brief, the pull request, the PRD and the issue, each at the merge commit |
 
 ## Who asked
