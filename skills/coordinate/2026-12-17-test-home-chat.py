@@ -82,10 +82,14 @@ class WorkerWorkspace(unittest.TestCase):
 
     def test_run_codex_settings(self):
         with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, ZEROE_AGENTIC_DIR=folder):
+            setter = (sys.executable, "-I", STATE, "set-codex", RUN)
+            missing = command(*setter, "effort=high")
+            self.assertEqual(missing.returncode, 2)
+            self.assertIn("/coordinate init", missing.stderr)
+            self.assertNotIn(folder, missing.stderr)
             file = Path(folder) / "coordinator" / RUN / "state.json"
             file.parent.mkdir(parents=True)
             write(dict(settings=dict(effort="medium", model="review-model")), file)
-            setter = (sys.executable, "-I", STATE, "set-codex", RUN)
             result = command(*setter, "codex_model=gpt-6.3-astra", "effort=high")
             self.assertEqual(result.returncode, 0, result.stderr)
             saved = read(file)

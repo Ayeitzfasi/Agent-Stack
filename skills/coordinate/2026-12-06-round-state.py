@@ -2131,6 +2131,8 @@ def cmd_set_settings(a):
     else:
         allowed = {k: limit_value for k in LIMITS}
     kv = parse_kv(a.pairs, allowed)
+    if not state_path(a.run).is_file():
+        die("No coordinator state for this run. Set it up first with /coordinate init.", 2)
     with Locked(a.run):
         st = load(a.run)
         st.setdefault("settings", {}).update(kv)
