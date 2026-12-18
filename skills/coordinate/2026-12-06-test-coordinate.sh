@@ -1044,10 +1044,40 @@ wf_pr 50 "$W" "$WF" "$WF        env:
           NPM_TOKEN: \${{ secrets.NPM_TOKEN }}
 "
 check "merge-check 51: adds a secret -> owner" sh -c "'$MERGE' '$GH/50' | grep -q '^owner: it adds a secret'"
-# KIT-705: merge-check scans all added lines for secrets before it checks deploy jobs.
+# KIT-705/706: scan the real starter, including the comments and the prod triggers.
 starter=.github/workflows/2026-12-06-checks-and-release.yml
-wf_pr 50 "$starter" "" "$(cat "$ROOT/templates/project/$starter")"$'\n' added
-check "merge-check 705: the whole starter adds no secret, then its deploy job -> owner" sh -c "'$MERGE' '$GH/50' | grep -q '^owner: it adds or changes the job deploy in '"
+starter_text="$(cat "$ROOT/templates/project/$starter")"$'\n'
+wf_pr 50 "$starter" "" "$starter_text" added
+check "merge-check 706: new starter with no secret and the unchanged placeholder -> coordinator" sh -c "'$MERGE' '$GH/50' | grep -q '^coordinator: .*decision 51'"
+wf_pr 50 "$starter" "${starter_text%%  deploy:*}" "${starter_text/timeout-minutes: 15/timeout-minutes: 16}"
+check "merge-check 706: add the starter job beside a customized checks job -> coordinator" sh -c "'$MERGE' '$GH/50' | grep -q '^coordinator: '"
+
+filled="${starter_text/          exit 1$'\n\n      # A deploy'/          bash upload.sh$'\n\n      # A deploy'}"
+starter_refused() {
+  wf_pr 50 "$starter" "" "$2" added
+  check "merge-check 706: $1 -> owner" sh -c "'$MERGE' '$GH/50' | grep -q '^owner: it adds or changes the job deploy in '"
+}
+starter_refused "one changed letter in a deploy comment" "${starter_text/Only a push/Only A push}"
+starter_refused "filled deploy step" "$filled"
+starter_refused "missing final newline" "${starter_text%$'\n'}"
+starter_refused "CRLF on a deploy line" "${starter_text/timeout-minutes: 30/timeout-minutes: 30$'\r'}"
+starter_refused "different trigger" "${starter_text/branches: /branches-ignore: }"
+starter_refused "different branch condition" "${starter_text/refs\/heads\/prod/refs\/heads\/main}"
+starter_refused "different environment" "${starter_text/environment: production/environment: staging}"
+wf_pr 50 "$starter" "" "${starter_text/timeout-minutes: 15/environment: production}" added
+check "merge-check 706: another prod job beside the placeholder -> owner" sh -c "'$MERGE' '$GH/50' | grep -q '^owner: it adds or changes the job checks in '"
+wf_pr 50 "$starter" "" "${starter_text/contents: read/contents: write}" added
+check "merge-check 706: wider permissions beside the placeholder -> owner" sh -c "'$MERGE' '$GH/50' | grep -q '^owner: it widens a token'"
+wf_pr 50 "$W" "" "$starter_text" added
+check "merge-check 706: same starter at a different path -> owner" sh -c "'$MERGE' '$GH/50' | grep -q '^owner: it adds or changes the job deploy in '"
+
+# The proposed workflow comes first so a refusal on the second file cannot mask a bad match.
+wf_pr 50 "$starter" "" "$filled" added
+wf_pr 52 "templates/project/$starter" "$starter_text" "$filled"
+pr_json 50 main Example/add-greeting "$sha" 2
+"$REAL_JQ" -s 'add' "$STUB_DIR/pr-50.api-files.json" "$STUB_DIR/pr-52.api-files.json" > "$TMP/both"
+mv "$TMP/both" "$STUB_DIR/pr-50.api-files.json"
+check "merge-check 706: editing the template to match cannot clear the project job -> owner" sh -c "'$MERGE' '$GH/50' | grep -Fq 'owner: it adds or changes the job deploy in $starter,'"
 wf_pr 50 "$W" "$WF" "$WF        env:
           GH_TOKEN: \${{ github.token }}
 "

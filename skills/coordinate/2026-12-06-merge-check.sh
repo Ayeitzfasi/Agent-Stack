@@ -19,7 +19,8 @@
 #       - it adds or changes a deploy job, or reaches prod: a changed job that names deploy,
 #         publish, release, an environment, prod, production or a deploy tool (wrangler, vercel,
 #         netlify and the like); or a change outside the jobs that names deploy, prod or
-#         production, or that sits in a file with such a job;
+#         production, or that sits in a file with such a job. KIT-706 excepts the exact starter deploy
+#         placeholder and, for a new starter file, its exact workflow header;
 #       - it adds a secret: an added line that can reach one: a ${{ }} expression naming the
 #         secrets context in any form, a secrets: key (secrets: inherit or a map, or the explicit
 #         key form "? secrets" / ": inherit"), github.token or GITHUB_TOKEN, the github context's
@@ -101,9 +102,12 @@ count=$(printf '%s\n' "$files" | grep -c .)
 # the head commit, to tell which job each changed line belongs to.
 IFS= read -r -d '' WF_PY <<'PY'
 import json, re, subprocess, sys
+from pathlib import Path
 from urllib.parse import quote
 
 host, owner, name, head = sys.argv[1:5]
+STARTER = '.github/workflows/2026-12-06-checks-and-release.yml'
+TEMPLATE = 'templates/project/' + STARTER
 WF = re.compile(r'\.github/workflows/', re.I)
 FIRST_PARTY = ('actions', 'github')
 DEPLOY_JOB = re.compile(r'deploy|publish|release|\benvironment\s*:|\bprod(uction)?\b|wrangler|vercel|netlify'
@@ -283,6 +287,28 @@ def jobs_of(lines, fn):
         to_owner(f'no jobs: block found in {fn}: unclear')
     return owners, job_indent
 
+def workflow(raw, fn):
+    # Keep the original bytes beside the text used for matching GitHub's diff.
+    # Text-mode subprocess output would hide CRLF and a missing final newline.
+    raw_lines = raw.splitlines(keepends=True)
+    lines = [line.rstrip(b'\r\n').decode('utf-8') for line in raw_lines]
+    owners, indent = jobs_of(lines, fn)
+    return lines, owners, indent, raw_lines
+
+def starter_matches(raw_lines, owners):
+    """KIT-706: trust only the template shipped beside this checker, never the PR."""
+    template = Path(sys.argv[5]) / TEMPLATE
+    _, expected, _, original = workflow(template.read_bytes(), TEMPLATE)
+
+    def protected(lines, jobs):
+        # Include the entire header (triggers, permissions, etc.) and every deploy
+        # line, even comments and blank lines. Other jobs keep their normal checks.
+        return [(job, line) for job, line in zip(jobs, lines) if job is TOP or job == 'deploy']
+
+    reference = protected(original, expected)
+    return (('deploy', b'          exit 1\n') in reference
+            and protected(raw_lines, owners) == reference)
+
 files = [json.loads(l) for l in sys.stdin if l.strip()]
 names = []
 for f in files:
@@ -305,13 +331,10 @@ for f in files:
         to_owner(f'GitHub gave no diff for {fn} (too large, or not text): unclear')
     r = subprocess.run(['gh', 'api', '--hostname', host, '-H', 'Accept: application/vnd.github.raw',
                         f'repos/{owner}/{name}/contents/{quote(fn, safe="/")}?ref={head}'],
-                       capture_output=True, text=True)
+                       capture_output=True)
     if r.returncode != 0:
         to_owner(f'gh could not read {fn} at the head commit: unclear')
-    lines = r.stdout.split('\n')
-    if lines and lines[-1] == '':
-        lines.pop()
-    owners, job_indent = jobs_of(lines, fn)
+    lines, owners, job_indent, raw_lines = workflow(r.stdout, fn)
 
     def owner_at(i):
         return owners[i] if 0 <= i < len(owners) else None
@@ -409,10 +432,16 @@ for f in files:
             if o is not TOP:
                 job_text.setdefault(o, []).append(code(text))
     deploy_jobs = sorted(j for j, t in job_text.items() if DEPLOY_JOB.search(j + '\n' + '\n'.join(t)))
+    starter = (fn == STARTER and status in ('added', 'modified') and not prev
+               and 'deploy' in changed_jobs
+               and not any(TEMPLATE in (item.get('filename'), item.get('previous_filename')) for item in files)
+               and starter_matches(raw_lines, owners))
     for j in sorted(changed_jobs):
-        if j in deploy_jobs:
+        if j in deploy_jobs and not (starter and j == 'deploy'):
             to_owner(f'it adds or changes the job {j} in {fn}, which deploys or reaches prod')
-    if top_changed:
+    # A new starter necessarily adds the prod trigger. On an existing file
+    # even a change back to the starter trigger still needs a person.
+    if top_changed and not (starter and status == 'added'):
         for text in [t for o, t in added if o is TOP] + [t for n, t in removed if TOP in n]:
             if DEPLOY_TOP.search(code(text)):
                 to_owner(f'it changes when or where {fn} runs in a way that names deploy or prod: {text.strip()[:80]}')
@@ -421,7 +450,7 @@ for f in files:
 
 print('coordinator\t' + ' '.join(names))
 PY
-if ! wf=$(printf '%s\n' "$files" | python3 -I -c "$WF_PY" "$host" "$owner" "$name" "$sha" 2>/dev/null); then
+if ! wf=$(printf '%s\n' "$files" | python3 -I -c "$WF_PY" "$host" "$owner" "$name" "$sha" "$HERE/../.." 2>/dev/null); then
   say owner "the workflow check could not run, so a workflow change cannot be ruled out"
 fi
 IFS=$'\t' read -r who why <<<"$wf"
