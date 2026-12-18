@@ -53,6 +53,13 @@ A GitHub Actions workflow is a file of steps that GitHub runs on its own compute
 
 A secret here is a password, key or token the deploy step needs to reach the host. Name each one in the workflow as `secrets.NAME`. Never put a value in a file in the repo.
 
+When you replace the placeholder, pass each secret only to the step that needs it. For example, a deploy step that needs `DEPLOY_TOKEN` would include this block.
+
+```yaml
+env:
+  DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+```
+
 Production deploy secrets live in one place only: the `production` environment, limited to the `prod` branch. They never go in repository secrets.
 
 Why never repository secrets: GitHub hands repository secrets to every workflow run in the repo. That includes the checks on a pull request from any branch in the same repo, and that run uses the branch's own copy of the workflow. So any branch, an agent's included, could change the workflow and read the production credential, with no person involved. That would break the rule that only a person releases to `prod`. GitHub holds secrets back only from pull requests opened from a fork, and our agents work on branches in the repo itself.
