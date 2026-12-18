@@ -67,6 +67,9 @@ class WorkerWorkspace(unittest.TestCase):
         self.stream = dict(handle=self.handle, source="stream", status="running", tail=[self.prompt],
                            truncated=False, limited=False, oldestCursor="0", latestCursor="0")
         self.screen = dict(self.stream, source="screen")
+        self.current = dict(worktreeId=self.tree["id"], createdAt=self.tree["createdAt"], hostId="local",
+                            lastActivityAt=self.tree["createdAt"], lastOutputAt=self.shell["lastOutputAt"],
+                            isActive=False, agents=[], liveTerminalCount=1, unverifiableTerminalCount=0)
         self.calls, self.failure = [], None
         self.usage.orca_call = self.orca
 
@@ -100,6 +103,7 @@ class WorkerWorkspace(unittest.TestCase):
             return 1, "private failure"
         view = self.screen if "--screen" in args else self.stream
         result = dict(show=dict(worktree=self.tree), list=self.inventory, read=dict(terminal=view),
+                      ps=dict(worktrees=[self.current], truncated=False),
                       close={}, create=dict(terminal=dict(handle="term_worker")))[args[1]]
         return 0, json.dumps(dict(ok=True, result=result))
 
@@ -114,7 +118,7 @@ class WorkerWorkspace(unittest.TestCase):
 
     def test_claude_closes_only_original_shell_before_start(self):
         self.claude("--fresh-shell", self.handle)
-        self.assertEqual(self.calls, ["show", "list", "read", "read", "close", "create"])
+        self.assertEqual(self.calls, ["show", "list", "read", "read", "ps", "close", "create"])
 
     def test_reuse_and_fix_leave_terminals_alone(self):
         self.claude()
@@ -130,6 +134,8 @@ class WorkerWorkspace(unittest.TestCase):
                 (self.inventory, dict(terminals=[self.shell, self.shell])), (self.inventory, dict(truncated=True)),
                 (self.stream, dict(tail=["setup", self.prompt])), (self.stream, dict(tail=[self.prompt + " git"])),
                 (self.screen, dict(tail=[self.prompt + " typing"])),
+                (self.current, dict(isActive=True)), (self.current, dict(agents=[{}])),
+                (self.current, dict(lastOutputAt=self.shell["lastOutputAt"] + 1)),
                 (self.stream, dict(tail=[])), (self.stream, dict(limited=True)), (self.stream, dict(latestCursor="4"))):
             with self.subTest(change=change), patch.dict(row, change):
                 self.claude("--fresh-shell", self.handle)
@@ -159,8 +165,15 @@ class WorkerWorkspace(unittest.TestCase):
 
         with patch.dict(start.__globals__, linked_item=Mock(), workspace=Mock(), workers=Mock(),
                         verify=Mock(), record=Mock(), orca=launch):
-            start(rs, dict(workers={}, settings=dict(branch_style="plain")), args)
-        self.assertEqual(self.calls[-2:], ["close", "worker-start"])
+            for occupied, failure in ((False, None), (True, None), (False, "close")):
+                self.calls.clear()
+                self.current["isActive"], self.failure = occupied, failure
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    start(rs, dict(workers={}, settings=dict(branch_style="plain")), args)
+                self.assertEqual(self.calls[-1], "worker-start")
+                self.assertEqual(self.calls.count("close"), 0 if occupied else 1)
+                self.assertEqual("could not close" in err.getvalue(), bool(failure))
 
 
 class Home(unittest.TestCase):

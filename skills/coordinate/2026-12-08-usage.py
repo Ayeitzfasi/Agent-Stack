@@ -2077,6 +2077,18 @@ def close_fresh_shell(ws, handle, executable="orca"):
                     and view["limited"] is False and view["truncated"] is False
                     and view["oldestCursor"] == view["latestCursor"] == "0" and view["tail"] == [shell["preview"]]):
                 return
+        # Orca has no conditional close. If the user switched to the workspace
+        # or output changed during inspection, leave the shell in place.
+        status = local("worktree", "ps")
+        matches = [w for w in status["worktrees"] if w["worktreeId"] == tree["id"]]
+        if status["truncated"] is not False or len(matches) != 1:
+            return
+        current = matches[0]
+        if not (current["hostId"] == "local" and current["isActive"] is False and current["agents"] == []
+                and current["createdAt"] == current["lastActivityAt"] == created
+                and current["lastOutputAt"] == shell["lastOutputAt"] and current["liveTerminalCount"] == 1
+                and current["unverifiableTerminalCount"] == 0):
+            return
         action = "close"
         local("terminal", "close", "--terminal", handle)
     except (KeyError, TypeError, ValueError, OSError, OverflowError):
