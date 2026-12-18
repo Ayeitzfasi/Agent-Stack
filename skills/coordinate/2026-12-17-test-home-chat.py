@@ -80,6 +80,7 @@ class Home(unittest.TestCase):
         self.current, self.generation, self.handle = None, 7, None
         self.refuse, self.self_chat, self.repo_id = None, True, 42
         self.item, self.usage, self.moved, self.calls = 9, True, False, []
+        self.model, self.effective = None, {}
         self.chat = dict(id="home", home=True, closed=False, homeOf="owner", self=True)
         self.old = dict(id="home", home=False, closed=True, reason="ended", self=False)
         self.link = dict(owner=dict(botId="bot_demo"), chat=dict(id="home", kind="home"), status="in_progress")
@@ -100,7 +101,8 @@ class Home(unittest.TestCase):
             return 0, json.dumps(dict(id=self.repo_id, full_name=REPO)), ""
         if args[0] == sys.executable and args[2] == str(self.rs.USAGE_SCRIPT):
             self.assertEqual(args[-2:], ["--agent", "codex"])
-            return (0 if self.usage else 4), json.dumps(dict(action="start-codex", account="fixture")), ""
+            pick = dict(action="start-codex", account="fixture", model=self.model)
+            return (0 if self.usage else 4), json.dumps(pick), ""
         if args[0] != os.environ["ORCA_CLI_COMMAND"]:
             if self.moved and args[1:3] == ["pr", "checks"]:
                 write(dict(self.pr, headRefOid="b" * 40), STUB / "pr-14.json")
@@ -117,6 +119,8 @@ class Home(unittest.TestCase):
             self.assertEqual(args[args.index("--worktree") + 1], "path:" + str(WS))
             self.assertEqual(args[args.index("--item") + 1], "9")
             self.assertIn("Session 42: Add the farewell file", args)
+            self.effective = {key[2:]: args[args.index(key) + 1] for key in ("--model", "--effort") if key in args}
+            self.effective.setdefault("effort", "medium")
         messages = self.mail
         if op == "inbox" and args[4] == "orca_session_id:next":
             messages = [dict(id="msg_sidehandover_fixture", from_handle="orca:side-chat", to_handle=args[4],
@@ -135,7 +139,7 @@ class Home(unittest.TestCase):
             "run-use": {}, "worker-list": self.workers,
             "worker-start": dict(dispatchId="ctx_home", taskId="task_home"),
             "worker-show": dict(worker=dict(dispatchId="ctx_home", worktreeId="demo::" + str(WS),
-                                            startOptions=dict(agent="codex")),
+                                            startOptions=dict(agent="codex", launch=dict(effective=self.effective))),
                                 dispatch=dict(id="ctx_home", taskId="task_home", runId=RUN)),
         }[op]
         return 0, json.dumps(dict(ok=True, result=result)), ""
@@ -355,11 +359,50 @@ class Home(unittest.TestCase):
 
     def test_start(self):
         self.bound()
-        self.call(*START, *self.token)
+        receipt = json.loads(self.call(*START, *self.token))
         worker = read()["workers"]["ctx_home"]
         self.assertEqual((worker["item"], worker["task_id"], worker["files"]), (9, "task_home", ["farewell.txt"]))
+        self.assertEqual((receipt["effort"], worker["effort"]), ("account default", "account default"))
+        for flag in ("--model", "--effort"):
+            self.assertEqual(self.count(flag), 0)
         self.call(*START, *self.token, code=3)
         self.assertEqual(self.count("worker-start"), 1)
+
+    def selected_start(self, effort):
+        self.bound()
+        self.model = "fixture-model"
+        st = read()
+        st["settings"]["effort"] = effort
+        write(st)
+
+    def check_effort(self, expected):
+        receipt = json.loads(self.call(*START, *self.token))
+        start = next(args for args in self.calls if "worker-start" in args)
+        self.assertEqual(start[start.index("--model") + 1], self.model)
+        self.assertEqual(start[start.index("--effort") + 1], expected)
+        self.assertEqual(receipt["effort"], expected)
+        self.assertEqual(read()["workers"][receipt["dispatch"]]["effort"], expected)
+
+    def test_project_high_overrides_account_medium(self):
+        self.selected_start("high")
+        self.check_effort("high")
+
+    def test_project_medium(self):
+        self.selected_start("medium")
+        self.check_effort("medium")
+
+    def test_rules_raise_project_medium(self):
+        self.selected_start("medium")
+        QUEUE.write_text(self.ready.replace("files: farewell.txt", "files: CLAUDE.md"))
+        self.check_effort("high")
+        self.assertIn("rules task", read()["workers"]["ctx_home"]["effort_reason"])
+
+    def test_bad_effort_held_before_launch(self):
+        self.selected_start("--bad")
+        self.assertIn("effort must be medium or high", self.call(*START, *self.token, code=3))
+        self.assertEqual(self.count("worker-start"), 0)
+        self.assertNotIn("pending_start", read())
+        self.assertTrue(QUEUE.is_file())
 
     def test_start_held(self):
         self.bound()
@@ -399,17 +442,44 @@ class Home(unittest.TestCase):
         self.assertEqual(self.count("worker-start"), 1)
 
     def test_uncertain_start(self):
-        self.bound()
+        self.selected_start("high")
         self.refuse = "worker-show"
         self.call(*START, *self.token, code=3)
+        st = read()
+        self.assertEqual(st["pending_start"]["effort"], "high")
+        st["settings"]["effort"] = "medium"
+        write(st)
         self.call("unlock", RUN, *self.token)
         self.lock()
         self.call(*START, *self.token, code=3)
         self.refuse = None
         self.call("home-record", RUN, "--dispatch", "ctx_other", *self.token, code=3)
-        self.call("home-record", RUN, "--dispatch", "ctx_home", *self.token)
+        record = ("home-record", RUN, "--dispatch", "ctx_home", *self.token)
+        with patch.dict(self.effective, effort="medium"):
+            self.assertIn("effort", self.call(*record, code=3))
+        self.assertEqual(json.loads(self.call(*record))["effort"], "high")
+        self.assertEqual(read()["workers"]["ctx_home"]["effort"], "high")
         self.assertEqual(self.count("worker-start"), 1)
         self.assertNotIn("pending_start", read())
+
+    def test_interrupted_worker_save(self):
+        self.selected_start("high")
+        save = self.rs.save
+
+        def interrupt(run, state):
+            save(run, state)
+            if "ctx_home" in state["workers"]:
+                raise OSError("interrupted after registration")
+
+        with patch.object(self.rs, "save", interrupt):
+            self.call(*START, *self.token, code=3)
+        self.assertEqual(read()["pending_start"]["effort"], "high")
+        self.call("home-record", RUN, "--dispatch", "ctx_w2", *self.token, code=3)
+        receipt = json.loads(self.call("home-record", RUN, "--dispatch", "ctx_home", *self.token))
+        self.assertEqual(receipt["effort"], "high")
+        self.assertEqual(read()["workers"]["ctx_home"]["effort"], "high")
+        self.assertNotIn("pending_start", read())
+        self.assertEqual(self.count("worker-start"), 1)
 
     def prepare_merge(self):
         self.bound()

@@ -286,11 +286,20 @@ def start(rs, st, a):
             "usage, pause or capacity hold")
     args = ["orchestration", "worker-start", "--run", a.run, "--spec-file", task["worker_spec_file"],
             "--task-title", title, "--worktree", "path:" + a.worktree, "--agent", "codex", "--item", str(a.item)]
-    if pick.get("model"):
-        args.extend(["--model", pick["model"]])
+    model = pick.get("model")
+    effort, why = "account default", "no model selected"
+    if model:
+        usage = rs.load_usage()
+        asked = st["settings"].get("effort")
+        # A project that chose high already supplied the reason for decision 56.
+        reason = "project setting" if asked == "high" else None
+        effort, why = usage.start_effort(task["files"], 0, reason, asked)
+        require(effort is not None, why)
+        args.extend(["--model", model, "--effort", effort])
     verify(rs, st)
     st["pending_start"] = dict(item=a.item, branch=a.branch, worktree=a.worktree,
-                               queue_file=a.queue_file, account=pick["account"])
+                               queue_file=a.queue_file, account=pick["account"], model=model,
+                               effort=effort, effort_reason=why)
     rs.save(a.run, st)
     receipt = orca(rs, *args)
     a.dispatch = receipt["dispatchId"]
@@ -301,8 +310,7 @@ def start(rs, st, a):
 
 def record(rs, st, a):
     pending = st.get("pending_start")
-    require(pending and rs.DISPATCH_RE.fullmatch(a.dispatch) and a.dispatch not in st["workers"],
-            "no matching pending start")
+    require(pending and rs.DISPATCH_RE.fullmatch(a.dispatch), "no matching pending start")
     require(pending.get("dispatch", a.dispatch) == a.dispatch, "different dispatch")
     shown = orca(rs, "orchestration", "worker-show", "--dispatch", a.dispatch, "--full")
     worker, dispatch = shown["worker"], shown["dispatch"]
@@ -310,19 +318,36 @@ def record(rs, st, a):
             and dispatch["runId"] == a.run and dispatch["id"] == worker["dispatchId"] == a.dispatch
             and worker["worktreeId"].partition("::")[2] == pending["worktree"]
             and worker["startOptions"]["agent"] == "codex", "check launch against the saved intent")
+    if pending.get("model"):
+        effective = worker["startOptions"]["launch"]["effective"]
+        require(effective.get("model") == pending["model"] and effective.get("effort") == pending["effort"],
+                "check the effective model and effort against the saved start")
     q = Path(pending["queue_file"])
     prepared = rs.run_dir(a.run) / "specs" / q.name
+    # record_worker moves the queue file and saves State. Keep the intent in that
+    # save so home-record can finish the same dispatch after an interruption.
+    registered = st["workers"].get(a.dispatch)
+    if registered is not None:
+        require(pending.get("dispatch") == a.dispatch and pending.get("task_id") == dispatch["taskId"]
+                and registered["task_id"] == dispatch["taskId"] and registered["agent"] == "codex"
+                and all(registered[k] == pending[k] for k in ("branch", "worktree", "item", "account"))
+                and "effort" not in registered, "check the interrupted registration")
+        q = q.parent / "started" / q.name
     require(q.is_file() and not q.is_symlink() and rs.parse_spec(q)[1] == prepared.read_text(),
             "queue changed during launch")
     workspace(rs, st, pending["worktree"], pending["branch"])
     verify(rs, st)
+    if registered is None:
+        pending.update(dispatch=a.dispatch, task_id=dispatch["taskId"])
+        args = argparse.Namespace(run=a.run, task=dispatch["taskId"], agent="codex",
+                                  parent=None, pr=None, spec_file=None, **pending)
+        rs.record_worker(args, st)
+    # Starts saved by older versions never passed an effort flag.
+    effort = pending.get("effort", "account default")
+    st["workers"][a.dispatch].update(effort=effort, effort_reason=pending.get("effort_reason", "legacy start"))
     del st["pending_start"]
-    pending.pop("dispatch", None)
-    pending.pop("task_id", None)
-    args = argparse.Namespace(run=a.run, dispatch=a.dispatch, task=dispatch["taskId"], agent="codex",
-                              parent=None, pr=None, spec_file=None, **pending)
-    rs.record_worker(args, st)
-    rs.emit(dict(dispatch=a.dispatch, task=args.task, item=args.item))
+    rs.save(a.run, st)
+    rs.emit(dict(dispatch=a.dispatch, task=dispatch["taskId"], item=pending["item"], effort=effort))
 
 
 def merge(rs, st, a):
