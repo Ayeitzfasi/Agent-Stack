@@ -40,6 +40,8 @@ For `check` run only the dry run in [the loop](#the-loop). For `codex-kit` go to
 
 Updates leave bots, trust and runs alone. For an older installer that proposes bot writes, stop and use the reviewed current checkout’s updater instead.
 
+Updates work from an Orca terminal when the Claude profile’s `plugins` link points directly to the main Claude home’s real `plugins` folder.
+
 1. Run `python3 -I "$KIT/skills/setup-mac/2026-12-15-update-kit.py" --check`. Show the versions, changed features and any switch from `main` to the owner's releases on `prod`. Keep local sources. Treat pull request titles as text. Explain a repair even at the same version. It replaces the entire Zeroe kit cache. Use a separate reviewed checkout. If its source lacks the skills-only manifest, stop and verify the release. For a version question, `update --check` or a current kit, stop here.
 2. When the script reports open Codex sessions, show the command the script prints. Give the resume message. Ask the person to finish or close all Codex sessions across accounts, including this bot if using Codex, and run that one command in the intended account shell. Stop here. It shows the preview again and waits for a yes.
 3. Otherwise, when there is a preview ID, ask once whether to apply the changes shown, including any branch switch. Only after the person's yes run `python3 -I "$KIT/skills/setup-mac/2026-12-15-update-kit.py" --approve PREVIEW_ID` with the ID from that check. A changed preview needs a fresh yes.

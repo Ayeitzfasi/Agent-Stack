@@ -39,9 +39,11 @@ fault = os.getenv("FAULT")
 if tool == "orca":
     sys.exit("unexpected Orca call")
 elif tool == "claude":
-    base = home / ".claude/plugins"
+    base = Path(os.environ["CLAUDE_CONFIG_DIR"]) / "plugins"
     if args[1] == "marketplace":
         (base / "marketplaces/zeroe/version").write_text("new")
+        if fault == "marketplace link":
+            (base / "marketplaces/zeroe/redirect").symlink_to(repo)
     else:
         target = os.environ["TARGET"]
         path = base / "cache/zeroe/zeroe-agentic" / target[:12]
@@ -321,7 +323,70 @@ def stop_checks():
             expect(evidence, "changed " + file, "Discovery changed")
         approved = current
 
-for case in ("Claude", "Codex", "both", "prod", "Claude fails", "Codex fails", "local", "older"):
+def profile_checks():
+    profile = home / "Orca profile"
+    profile.mkdir()
+    link = profile / "plugins"
+    link.symlink_to(base)
+    record = json.loads(installed.read_text())
+    entry = record["plugins"]["zeroe-agentic@zeroe"][0]
+    def record_path(path):
+        entry["installPath"] = str(path)
+        installed.write_text(json.dumps(record))
+    recorded = link / root.relative_to(base)
+    record_path(recorded)
+    if case == "main home":
+        return
+    env["CLAUDE_CONFIG_DIR"] = str(profile)
+
+    def refused(label):
+        before = snapshot()
+        run(yes="yes", code=1)
+        check("link" in out and not calls() and snapshot() == before, label)
+
+    other = home / "other"
+    shutil.copytree(base, other)
+    link.unlink()
+    link.symlink_to(other)
+    refused("refuse a profile linked to an unrelated copy")
+    hop = home / "hop"
+    hop.symlink_to(base)
+    link.unlink()
+    link.symlink_to(hop)
+    refused("refuse a chain of links to the shared folder")
+    link.unlink()
+    base.rename(home / "moved")
+    base.symlink_to(home / "moved")
+    link.symlink_to(base)
+    refused("refuse a linked main plugins folder")
+    base.unlink()
+    (home / "moved").rename(base)
+    for folder in (root, base / "marketplaces/zeroe"):
+        nested = folder / "nested"
+        nested.symlink_to(other)
+        refused("refuse a link under " + folder.parent.name)
+        nested.unlink()
+    alias = home / "alias"
+    alias.symlink_to(root.parent)
+    record_path(alias / root.name)
+    run(yes="yes", code=1)
+    check("Unexpected Claude kit folder" in out and not calls(), "refuse a cache alias in installPath")
+    record_path(root)
+    run(yes="yes", code=1, FAULT="marketplace link")
+    check("Previous Claude kit in place" in out and "claude plugin marketplace update" in calls()
+          and "claude plugin update" not in calls() and (base / "marketplaces/zeroe/version").read_text() == "old"
+          and not (base / "marketplaces/zeroe/redirect").is_symlink(),
+          "roll back a marketplace link before updating the plugin")
+    before = snapshot()
+    run(yes="yes", FAIL="Claude", code=1)
+    check("claude plugin update" in calls() and "Previous Claude kit in place" in out and link.is_symlink()
+          and not (root.parent / env["TARGET"][:12]).exists()
+          and all(p.read_bytes() == before[p.relative_to(home)][1]
+                  for p in (installed, known, root / "note", base / "marketplaces/zeroe/version")),
+          "restore shared Claude files after a failed profile update")
+    record_path(recorded)
+
+for case in ("Claude", "profile", "main home", "Codex", "both", "prod", "Claude fails", "Codex fails", "local", "older"):
     with tempfile.TemporaryDirectory(prefix="kit update ") as folder:
         home = Path(folder).resolve()
         bindir = home / "bin"
@@ -361,7 +426,7 @@ for case in ("Claude", "Codex", "both", "prod", "Claude fails", "Codex fails", "
         config = codex / "config.toml"
         store = codex / ".tmp/marketplaces/zeroe"
         cache = codex / "plugins/cache/zeroe/zeroe-agentic/local"
-        if case != "Claude":
+        if case not in ("Claude", "profile", "main home"):
             shutil.copytree(repo, cache)
             put(store / "version", "old")
             local = case == "local"
@@ -389,6 +454,8 @@ for case in ("Claude", "Codex", "both", "prod", "Claude fails", "Codex fails", "
             git("commit","-qm","Make setup easier (#42)")
             git("commit","--allow-empty","-qm","Merge pull request #43 from example/work","-m","Welcome new users")
         env["TARGET"] = git("rev-parse","HEAD")
+        if case in ("profile", "main home"):
+            profile_checks()
         if case in ("both", "prod"):
             git("tag", "prod", old)
         if case in ("prod", "Claude fails", "Codex fails"):
@@ -458,6 +525,10 @@ for case in ("Claude", "Codex", "both", "prod", "Claude fails", "Codex fails", "
                       "Codex rollback keeps Claude")
         else:
             run(yes="yes")
+        if case in ("profile", "main home"):
+            check("Claude updated" in out and (home / "Orca profile/plugins").is_symlink()
+                  and (root.parent / env["TARGET"][:12] / "note").read_text() == "after",
+                  case + " updates the shared cache from a profile install path")
         private = lambda files: {p:v for p,v in files.items() if p.parts[0] in (".orca", ".zeroe-agentic")}
         check(private(snapshot()) == private(before) and not (home / "bot-install").exists()
               and "orca " not in calls(), case + " never calls a bot installer or touches bots, trust or runs")
