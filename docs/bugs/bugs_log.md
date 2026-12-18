@@ -10,7 +10,7 @@ Archive floor BUG-39.
 
 ## Open
 
-No open defects recorded. Sessions 245, 246 and 247 reported no bugs on 18 December 2026.
+No open defects recorded. Sessions 245–251 reported no bugs on 18 December 2026.
 
 ## Superseded
 

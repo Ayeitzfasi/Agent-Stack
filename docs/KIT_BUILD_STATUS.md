@@ -1,8 +1,10 @@
 # Agent-Stack build status
 
-**Last updated** 18 December 2026 (reconciled sessions 245, 246 and 247, merges 4789c20, 693e96d and 71ac294).
+**Last updated** 18 December 2026 (reconciled sessions 248, 249, 250 and 251, merges a206fcb, f841b0a, 16eaef3 and 91c3529).
 
-On `main`, building agents run independent reviews while pull requests are drafts, CI selects guard tests by changed file, and the README and plugin descriptions explain the one-bot-per-project model.
+On `main`, Home passes project effort to Codex when Usage selects a model, review evidence identifies skipped tests, the watcher treats drafts as unfinished and change records include the builder’s reviews.
+
+**Timed trial, 18 December 2026.** One task took 13 minutes from start to merge. Three tasks started together took 13, 15 and 15.5 minutes, so all three merged within 16 minutes. Reviews finished 1 to 2 minutes after each draft opened. GitHub checks were the slowest step at 3 to 5 minutes. The project manager started the trial workers directly at high effort because Usage selected no Codex model. The trial did not verify a live Home start (KIT-704).
 
 This is a public repository. There is no licence and no release yet. Anyone can read it. Check that you have permission before using or sharing the code.
 
@@ -37,6 +39,10 @@ On 16 December the owner confirmed that the second Mac has both bots and the kit
 | Building agents’ reviews | Current | [Session 245](briefs/SESSION-245-close-out.md) | Merged as PR #27, merge commit 4789c20. Under decision 122, the builder runs read-only reviews alongside tests. Home holds drafts. All 25 Home tests passed. The [timed trial](testing/2026-12-18-worker-own-reviews.md) included one short Codex review. Local guard and coordinate runs were partial and skill evaluations were incomplete. |
 | CI checks | Current | [Session 246](briefs/SESSION-246-close-out.md) | Merged as PR #29, merge commit 693e96d. CI runs the guard and adapter tests when any of ten inputs change or the diff is uncertain. The live read runs every time. Seven dry runs passed. The guard suites did not run locally. |
 | README and plugin descriptions | Current | [Session 247](briefs/SESSION-247-close-out.md) | Merged as PR #30, merge commit 71ac294. The descriptions match the GitHub About text. The [README](../README.md) explains one project bot and the builder’s reviews. JSON validation and 18 package checks passed. The charts were reviewed without local rendering. Chart 2 places close-out at readiness while the worker rules say to close before opening the pull request. |
+| Home coordination | Current | [Session 248](briefs/SESSION-248-close-out.md) | Merged as PR #32, merge commit a206fcb. With a selected model, Home passes the project’s effort, raises rules tasks to high and verifies the launch before recording effort in State and the receipt. Without a model the account default applies. All 30 isolated tests passed. |
+| CI checks | Current | [Session 249](briefs/SESSION-249-close-out.md) | Merged as PR #35, merge commit f841b0a. Review evidence labels scripts run, skipped or unknown. All five job groups matched the logs for a206fcb, including both skipped guard parts and the skipped adapter. Missing or ambiguous evidence stays unknown. |
+| Built | Current | [Session 250](briefs/SESSION-250-close-out.md) | Merged as PR #33, merge commit 16eaef3. The worker watcher checks for an open draft. Completion requires both a ready pull request and `worker_done`. All 101 stuck-worker checks passed. No live stopped worker was tested. |
+| Documentation change record | Current | [Session 251](briefs/SESSION-251-close-out.md) | Merged as PR #34, merge commit 91c3529. Markdown and JSON records read roles, verdicts and fix rounds from `## Reviews` under decision 122. Older sources apply only when that section is absent. PASS never authorises a merge. All 72 documentation checks passed. Skill evaluations were skipped. |
 
 Codex gets the 26 shared skills with no Zeroe hooks. Claude Code keeps all four. The workers authorised under OQ-886 finished, but [KIT-674](../KIT_OPEN_ITEMS.md#one-bot-per-project) still requires evidence of a completed turn from the host that owns the chat. Skills-only Codex relies on written startup rules, separate recovery checks and local and CI copy scans. It lacks automatic interruption detection and usage attribution from the session register.
 

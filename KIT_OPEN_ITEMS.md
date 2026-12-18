@@ -1,6 +1,6 @@
 # Agent-Stack open work
 
-**Last reconciled** 18 December 2026 (reconciled sessions 245, 246 and 247, merges 4789c20, 693e96d and 71ac294). Session 223 came with the import. Its decisions remain under OQ-831, OQ-832 and OQ-833.
+**Last reconciled** 18 December 2026 (reconciled sessions 248, 249, 250 and 251, merges a206fcb, f841b0a, 16eaef3 and 91c3529). Session 223 came with the import. Its decisions remain under OQ-831, OQ-832 and OQ-833.
 
 Archive ID floors, KIT-656, OQ-830, V-55, BUG-39
 
@@ -16,8 +16,10 @@ KIT numbers identify work. P numbers are archived plan lines, G and C identify g
 2. **KIT-678 · Check the legacy Stop failure in Home** — Open. Session 237 protected shared installation and added an offline check (PR #18, 9d750cf). For the legacy package, require a matched successful Stop on a completed turn in the affected Home. Preserve approvals and follow KIT-684.
 3. **KIT-684 · Identify the failing Stop source and prove recovery** (high, session 238, new-1) — When authorised evidence from the same server is available, compare discovery and execution for the affected turn. Identify the failing command and confirm its recovery. The isolated handler test cannot attribute the failure.
 4. **KIT-685 · Check the skills package on both Macs** (high, session 239, new-1) — The safeguards and integration have merged. With owner approval, start with the [updater](skills/setup-mac/2026-12-15-update-kit.py) in `--check` mode only. A healthy older kit should show a version change without repair. For separately approved trials, pause starts, check each account, fresh and loaded chats and a cold Home resume. Test skill access, unrelated hooks, Claude’s four hooks, written rules, recovery and both copy checks. Verify existing profiles and adopted projects separately.
-5. **KIT-687 · Pass the project’s effort level to Codex workers started from Home** (medium, 17 Dec 2026, batch follow-up) — Open. State `home-start` in [the Home helper](skills/coordinate/2026-12-17-home-chat.py) passes the model when selected but omits the effort level. Workers use the account default instead of the project’s choice. Check with a project whose choice differs from the default.
-6. **KIT-675 · After the release, use testing and feedback to plan the next build** — Live testing is pending. Add staging and user testing, assign an agent to bugs found there and use telemetry and user requests to draft the next product requirements document (PRD) for a person to approve.
+5. **KIT-702 · Stop the extra blank terminal tab when an agent starts** (medium, 18 Dec 2026, batch follow-up) — `orca worktree create` opens a blank shell, then the worker opens its own chat or terminal. Each agent shows two tabs. Check that only the worker’s tab opens.
+6. **KIT-703 · Update the Claude kit when Orca links the profile’s plugins folder** (medium, 18 Dec 2026, batch follow-up) — On a Mac where the Orca Claude profile’s plugins folder links to the main one, [update-kit.py](skills/setup-mac/2026-12-15-update-kit.py) refuses the update or fails. Verify updates with the link in place.
+7. **KIT-704 · Check Home effort when Usage selects no Codex model** (low, 18 Dec 2026, timed trial) — Usage `pick` named no Codex model, so `home-start` leaves effort at the account default. Check a Home start where the project and account settings differ. See OQ-918.
+8. **KIT-675 · After the release, use testing and feedback to plan the next build** — Live testing is pending. Add staging and user testing, assign an agent to bugs found there and use telemetry and user requests to draft the next product requirements document (PRD) for a person to approve.
 
 **At the next owner-led project bot trial**, verify installed Home support, bot creation, read-only learning, approval before saving, requested setup and scheduled delivery. Exercise handover, a linked worker, a CI wake-up, merge checks and cleanup. Home checks the actual item states (`planned`, `in_progress`, `waiting`) and worker scope. Incomplete lists block progress. A completed repair stays in `fixing` until the coordinator verifies it and moves it to `waiting-checks`.
 
@@ -26,18 +28,15 @@ Keep the same Home for an idle run. Replacing it may leave the run unbound even 
 ### Worker reviews
 
 - **KIT-691 · Clarify reviewer independence** (low, session 245, new-1) — On the next change to [setup-mac](skills/setup-mac/SKILL.md), replace “optional reviewers” with “Reviewers stay read-only and separate from the builder”.
-- **KIT-692 · Read the full review record** (low, session 245, new-2) — On the next [documentation](skills/documentation/SKILL.md) change, read the pull request’s `## Reviews` section when compiling the change record. The skill reads only the old review lines.
 - **KIT-693 · Explain the review setting** (low, session 245, new-3) — On the next [new-project](skills/new-project/SKILL.md) change, name `loop.workerReviews` alongside `loop.mode`.
 - **KIT-694 · Test routing for review requests** (medium, session 245, new-4) — On the next [coordinate evaluation](evals/coordinate/) change, test that plain-language requests to switch reviews on or off and to request a review reach `/coordinate`. Only the description text is checked today.
-- **KIT-695 · Measure review times** (low, session 245, new-5) — After five worker pull requests under decision 122, time more runs including a longer Codex review before reporting a median.
+- **KIT-695 · Measure review times** (low, session 245, new-5) — Five worker pull requests under decision 122 have merged (#30 and #32–35). The [18 December trial](docs/KIT_BUILD_STATUS.md) measured four tasks. Time more runs including a longer Codex review before reporting a median.
 - **KIT-696 · Distinguish wording edits from rule changes** (low, session 245, new-6) — When a skipped review is returned for wording alone, check whether the size helper can recognise such edits in rule and skill files. Allow a skip only if it can. With `--codex` the helper never returns `docs`.
 - **KIT-697 · Enforce the draft hold in terminal mode** (low, session 245, new-7) — At the next merge-check task, seek owner approval for a separate change to check draft status in `merge-check.sh` or the terminal merge step. The written rule and GitHub already hold drafts.
-- **KIT-698 · Count drafts as unfinished** (low, session 245, new-8) — On the next [watch-workers](skills/watch-workers/SKILL.md) change, treat an open draft as work in progress.
 
 ### CI
 
 - **KIT-686 · Watch for another timeout after checkout** (low, 17 Dec 2026, batch follow-up) — Open. On 17 December the `review-pr` job on `main` at `cdb660a` passed its tests, then hung in GitHub’s post-checkout step and hit the time limit. A rerun passed. Investigate only if this happens again.
-- **KIT-699 · Report skipped guard tests accurately** (low, session 246, new-1) — On the next [review script](skills/coordinate/2026-12-06-review-pr.sh) change, distinguish skipped guard and adapter tests from tests that ran. The shard map lists both even when CI skips them.
 
 ### Kit descriptions
 
@@ -580,6 +579,60 @@ These follow-ups add no release gates.
 - Use the new rows because they cover the same review steps. Retain the principle from PR #27 with “project bot” for consistency.
 - To undo, revert the README edits from session 247.
 
+**OQ-910 · How should an ordinary task request high effort?** (18 Dec 2026, session 248, new-oq-1)
+
+- Bypass Usage checks or pass the project choice as the reason for high effort.
+- Pass the reason so every task uses the same validator and rules list.
+- To undo, remove the reason. Usage will again refuse high effort for ordinary tasks.
+
+**OQ-911 · Which settings should Home trust during recovery?** (18 Dec 2026, session 248, new-oq-2)
+
+- Trust the saved request or compare it with the actual Orca launch.
+- Verify the model and effort before recording them because settings can change while a start is pending. Older pending launches used the account default.
+- To undo, remove the comparison and trust the request.
+
+**OQ-912 · How should Home recover a registered worker missing its effort?** (18 Dec 2026, session 248, new-oq-3)
+
+- Change the shared State writer or keep the launch intent until Home saves the effort and reason.
+- Keep the intent so recovery stays within Home. Allow `home-record` to finish only the same verified dispatch.
+- Remove this recovery step when State can save effort during registration.
+
+**OQ-913 · How can reviewers tell which tests ran?** (18 Dec 2026, session 249, new-oq-1)
+
+- Use job conclusions or check the reviewed commit’s job logs for exact script markers.
+- Use markers because a successful job can skip tests. A mixed group ran if any mapped script ran. The live read alone does not count as a guard test. Leave unclear results unknown.
+- Replace the log reader when the workflow publishes results for each script.
+
+**OQ-914 · Who follows up when a worker reports a draft?** (18 Dec 2026, session 250, new-oq-1)
+
+- Have the watcher nudge the worker or leave follow-up to the coordinator.
+- Keep the watcher silent for reported or settled dispatches. Coordinator step d already returns drafts to the same worker, so a second message could duplicate work.
+- To transfer responsibility to the watcher, remove the referral to step d.
+
+**OQ-915 · How much of the documentation skill should change?** (18 Dec 2026, session 251, new-oq-1)
+
+- Edit the instructions alone or include the renderer and tests.
+- The coordinator approved all three because the renderer produces the change record.
+- To restore the previous output, revert the renderer and tests together.
+
+**OQ-916 · What should an empty or unreadable Reviews section show?** (18 Dec 2026, session 251, new-oq-2)
+
+- Reuse older review lines or show `not recorded`.
+- Show `not recorded` to avoid attributing stale results to a new review. Extract only the four known roles, verdicts and rounds from the pull request.
+- To allow older lines for an empty section, change the fallback in `review_record` and its empty-section test.
+
+**OQ-917 · Should a pipe in a review bullet split columns?** (18 Dec 2026, session 251, new-oq-3)
+
+- Split the bullet like a table row or keep the verdict before the pipe.
+- Keep the verdict so finding text cannot replace it. Read table rows by cell, accept commits in parentheses and ignore fenced examples.
+- To restore the draft behaviour, revert the parser changes and their three regression checks.
+
+**OQ-918 · How should the timed trial set worker effort?** (18 Dec 2026, trial for sessions 248–251)
+
+- Use Home with the account default or start the workers directly at high effort.
+- The project manager chose direct starts at high because Usage named no Codex model and Home could not guarantee the trial’s effort level.
+- To undo, resume Home starts. KIT-704 tracks the case with no selected model.
+
 ## Decided by the owner
 
 **OQ-886 · Which workers may proceed while the completed-turn check remains unproved?** (17 Dec 2026, reconciliation through session 242)
@@ -619,3 +672,7 @@ These follow-ups add no release gates.
 - **KIT-688 · Have building agents run their own reviews** — RESOLVED (session 245, merged 18 Dec 2026). PR #27, merge commit 4789c20, implemented decision 122 for Claude Code and Codex. Workers report independent reviews before marking a draft ready.
 - **KIT-689 · Run guard tests only when needed** — RESOLVED (session 246, merged 18 Dec 2026). PR #29, merge commit 693e96d, made guard and adapter tests conditional while keeping the live read on every run. See OQ-909.
 - **KIT-690 · Describe the current kit** — RESOLVED (session 247, merged 18 Dec 2026). PR #30, merge commit 71ac294, aligned the README and plugin descriptions with the one-bot-per-project model and documented the review flow in the README.
+- **KIT-687 · Pass the project’s effort level to Codex workers started from Home** — RESOLVED (session 248, merged 18 Dec 2026). PR #32, merge commit a206fcb, added effort selection and launch verification when Usage picks a model. See KIT-704 for the remaining default.
+- **KIT-699 · Report skipped guard tests accurately** (session 246, new-1) — RESOLVED (session 249, merged 18 Dec 2026). PR #35, merge commit f841b0a, distinguishes skipped guard and adapter scripts from executed scripts and unknown results.
+- **KIT-698 · Count drafts as unfinished** (session 245, new-8) — RESOLVED (session 250, merged 18 Dec 2026). PR #33, merge commit 16eaef3, requires a ready pull request and `worker_done` for the watcher to count work as complete.
+- **KIT-692 · Read the full review record** (session 245, new-2) — RESOLVED (session 251, merged 18 Dec 2026). PR #34, merge commit 91c3529, reads `## Reviews` first and uses older sources only if the section is absent.

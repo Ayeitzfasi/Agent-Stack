@@ -12,7 +12,7 @@ distinct:
 
 Archive floor V-55. No documentation concern numbers were used before import.
 
-Sessions 235 and 237–246 reported no variances or documentation concerns. The [open items](KIT_OPEN_ITEMS.md#one-bot-per-project) track the outstanding Codex checks.
+Sessions 235, 237–246 and 248–251 reported no variances or documentation concerns. The [open items](KIT_OPEN_ITEMS.md#one-bot-per-project) track the outstanding Codex checks.
 
 ## Shipped / operational variances (`V-#`)
 
