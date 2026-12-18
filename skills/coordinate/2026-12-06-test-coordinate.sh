@@ -153,7 +153,7 @@ case "$1" in
     esac ;;
   api)
     case "$*" in
-      repos/Example/demo-repo/actions/jobs/*/logs*)
+      "api repos/Example/demo-repo/actions/jobs/"*/logs*)
         job=${2%/logs}
         cat "$S/job-${job##*/}.log"
         exit $? ;;
@@ -1903,10 +1903,14 @@ mkdir -p "$shard_cache"
 echo "$shard_sha" > "$shard_cache/head.txt"
 touch "$shard_cache/summary.md"
 printf '1\t0\ttests (guard-1)\tsuccess\thttps://github.com/%s/actions/runs/2/job/4\n' "$REPO" > "$shard_cache/results.tsv"
+printf '2\tfailure\ttests (guard-2)\tfailure\thttps://github.com/%s/actions/runs/2/job/5\n' "$REPO" >> "$shard_cache/results.tsv"
 echo "$stamp passed in 9s: $guard_part" > "$STUB_DIR/job-4.log"
+printf '%s\n' "$stamp TEST FAILED: hooks/2026-12-06-test-guard.sh" "$stamp (exit 1 after 7s, part 2/2)" > "$STUB_DIR/job-5.log"
 "$REVIEW" "$RUN" "$GH/76" ctx_w2 > "$TMP/review-cache.out" 2> "$TMP/review-cache.err"
 cached_ev="$(head -n 1 "$TMP/review-cache.out")/ci-evidence.md"
 check "review-pr: saved head result confirms a run guard part" has "$cached_ev" "|     run: $guard_part"
+check "review-pr: a failed guard part ran" has "$cached_ev" '|     run: hooks/2026-12-06-test-guard.sh (part 2/2)'
+check "review-pr: the job failure stays visible" has "$cached_ev" '| tests (guard-2): failure'
 check "review-pr: absent check gives no coverage" has "$cached_ev" '|   shard "tests (rest)": unknown'
 git -C "$shard_ws" checkout -q Example/add-greeting
 

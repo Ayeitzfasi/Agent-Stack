@@ -905,11 +905,25 @@ def shard_results(scripts, conclusion, url):
     except OSError:
         return {}
     result = {}
-    for line in log.decode("utf-8", "replace").splitlines():
-        m = re.fullmatch(r"[0-9-]+T[0-9:.]+Z (skipped, no guard input changed|passed in [0-9]+s|TEST FAILED): (.+)", line)
-        if m and m[2] in scripts:
-            state = "skipped" if m[1].startswith("skipped") else "run"
-            result[m[2]] = state if m[2] not in result else "unknown"
+    stamp = r"[0-9-]+T[0-9:.]+Z "
+    lines = log.decode("utf-8", "replace").splitlines()
+    for i, line in enumerate(lines):
+        m = re.fullmatch(stamp + r"(skipped, no guard input changed|passed in [0-9]+s|TEST FAILED): (.+)", line)
+        if not m:
+            continue
+        marker, script = m.groups()
+        # Failure puts the guard part on the following exit line. The live
+        # read and an unqualified path alone cannot identify a split test.
+        if marker == "TEST FAILED":
+            if conclusion != "failure":
+                continue
+            if i + 1 < len(lines):
+                part = re.fullmatch(stamp + r"\(exit [0-9]+ after [0-9]+s, part ([0-9]+/[0-9]+)\)", lines[i + 1])
+                if part:
+                    script += " (part %s)" % part[1]
+        if script in scripts:
+            state = "skipped" if marker.startswith("skipped") else "run"
+            result[script] = state if script not in result else "unknown"
     return result
 
 print("## Check runs on this commit\n")
