@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-18 · **Brief:** [`BRIEF-session-249-review-evidence-skipped.md`](./BRIEF-session-249-review-evidence-skipped.md) · **Branch:** `session-249-kit699-review-evidence-skipped`
 **Disposition:** **DONE**, not merged yet. CI runs the full tests.
-**PR:** pending
+**PR:** #35 — "Session 249: Report skipped guard tests in review evidence"
 **Effort:** not measured because session usage totals are unavailable.
 
 ## What changed
