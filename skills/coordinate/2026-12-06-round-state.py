@@ -25,6 +25,8 @@ Commands (each prints JSON or one plain line, and says what went wrong on stderr
                                         --reviews to the profile's loop.workerReviews, else on
   set-mode <run> fast|thorough          switch the loop mode (decision 103): writes loop_mode and
                                         its model, effort, and review_beside_ci
+  set-codex <run> key=value...          set codex_model or effort (medium or high) for worker starts.
+                                        Omitted keys keep their values. set-mode resets effort.
   reviews <run> [on|off]                print settings.worker_reviews, or set it (decision 122): whether a
                                         building worker runs its own reviews before its pull request.
                                         A run made before it reads on. ready and worker-spec put the
@@ -2114,14 +2116,26 @@ def cmd_set_pr(a):
     print("Updated %s." % a.url)
 
 
-def cmd_set_limits(a):
-    """Change the caps for stuck and runaway workers on a run that exists, like init's flags."""
+def cmd_set_settings(a):
+    """Validate all pairs before changing a run's worker caps or Codex settings."""
+    if a.cmd == "set-codex":
+        usage = load_usage()
+
+        def model_check(key, value):
+            if not usage.CODEX_MODEL.fullmatch(value):
+                die("Invalid %s. Use 1 to 80 ASCII letters, digits, dots, underscores or hyphens, "
+                    "starting with a letter or digit. Nothing was changed." % key, 2)
+            return value
+
+        allowed = {"codex_model": model_check, "effort": status_check(usage.START_EFFORTS)}
+    else:
+        allowed = {k: limit_value for k in LIMITS}
+    kv = parse_kv(a.pairs, allowed)
     with Locked(a.run):
         st = load(a.run)
-        kv = parse_kv(a.pairs, {k: limit_value for k in LIMITS})
         st.setdefault("settings", {}).update(kv)
         save(a.run, st)
-    emit(limits_of(st))
+    emit(kv if a.cmd == "set-codex" else limits_of(st))
 
 
 def latest_worker(st, pr):
@@ -3292,10 +3306,11 @@ def main():
     p.add_argument("--repo-path", required=True)
     p.set_defaults(fn=cmd_set_repo)
 
-    p = sub.add_parser("set-limits")
-    p.add_argument("run")
-    p.add_argument("pairs", nargs="+")
-    p.set_defaults(fn=cmd_set_limits)
+    for name in ("set-limits", "set-codex"):
+        p = sub.add_parser(name)
+        p.add_argument("run")
+        p.add_argument("pairs", nargs="+")
+        p.set_defaults(fn=cmd_set_settings)
 
     for name, fn in (("show", cmd_show), ("messages", cmd_messages), ("dispatch-file", cmd_dispatch_file),
                      ("precheck", cmd_precheck), ("parked", cmd_parked), ("main-status", cmd_main_status),

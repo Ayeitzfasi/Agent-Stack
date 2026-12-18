@@ -48,6 +48,13 @@ def write(data, path=FILE):
     path.write_text(json.dumps(data))
 
 
+def pick_worker(usage, state):
+    plan = usage.plan_reading(dict(session=dict(usedPercent=10)), credits_allowed=False)
+    with patch.object(usage, "accounts", return_value=[]), \
+            patch.object(usage, "picked_codex_home", return_value=(STUB / "fixture/home", None)):
+        return usage.pick(dict(codex=plan), "worker", ["farewell.txt"], run=(state, None), agent="codex")
+
+
 class WorkerWorkspace(unittest.TestCase):
     """Run from the checkout too, without the coordinate suite's fake Git and Orca."""
     def setUp(self):
@@ -72,6 +79,30 @@ class WorkerWorkspace(unittest.TestCase):
                             isActive=False, agents=[], liveTerminalCount=1, unverifiableTerminalCount=0)
         self.calls, self.failure = [], None
         self.usage.orca_call = self.orca
+
+    def test_run_codex_settings(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, ZEROE_AGENTIC_DIR=folder):
+            file = Path(folder) / "coordinator" / RUN / "state.json"
+            file.parent.mkdir(parents=True)
+            write(dict(settings=dict(effort="medium", model="review-model")), file)
+            setter = (sys.executable, "-I", STATE, "set-codex", RUN)
+            result = command(*setter, "codex_model=gpt-6.3-astra", "effort=high")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            saved = read(file)
+            self.assertEqual(saved["settings"], dict(codex_model="gpt-6.3-astra", effort="high", model="review-model"))
+            picked = pick_worker(self.usage, saved)
+            self.assertEqual((picked["action"], picked["model"]), ("start-codex", "gpt-6.3-astra"))
+            for key, bad, other in (("codex_model", "--option", "effort=medium"),
+                                    ("codex_model", "x" * 81, "effort=medium"),
+                                    ("effort", "low", "codex_model=another")):
+                with self.subTest(bad=bad):
+                    result = command(*setter, other, key + "=" + bad)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn(key, result.stderr)
+                    self.assertEqual(read(file), saved)
+            result = command(*setter, "effort=medium")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(read(file)["settings"], dict(saved["settings"], effort="medium"))
 
     def test_workspace_parent(self):
         place = dict(kind="chat", orcaSessionId="home", hostId="local", worktreeId="folder:home")
@@ -213,7 +244,7 @@ class Home(unittest.TestCase):
         self.current, self.generation, self.handle = None, 7, None
         self.refuse, self.self_chat, self.repo_id = None, True, 42
         self.item, self.usage, self.moved, self.calls = 9, True, False, []
-        self.model, self.effective = None, {}
+        self.effective = {}
         self.chat = dict(id="home", home=True, closed=False, homeOf="owner", self=True)
         self.old = dict(id="home", home=False, closed=True, reason="ended", self=False)
         self.link = dict(owner=dict(botId="bot_demo"), chat=dict(id="home", kind="home"), status="in_progress")
@@ -234,7 +265,7 @@ class Home(unittest.TestCase):
             return 0, json.dumps(dict(id=self.repo_id, full_name=REPO)), ""
         if args[0] == sys.executable and args[2] == str(self.rs.USAGE_SCRIPT):
             self.assertEqual(args[-2:], ["--agent", "codex"])
-            pick = dict(action="start-codex", account="fixture", model=self.model)
+            pick = pick_worker(self.rs.load_usage(), read())
             return (0 if self.usage else 4), json.dumps(pick), ""
         if args[0] != os.environ["ORCA_CLI_COMMAND"]:
             if self.moved and args[1:3] == ["pr", "checks"]:
@@ -503,15 +534,12 @@ class Home(unittest.TestCase):
 
     def selected_start(self, effort):
         self.bound()
-        self.model = "fixture-model"
-        st = read()
-        st["settings"]["effort"] = effort
-        write(st)
+        self.call("set-codex", RUN, "codex_model=fixture-model", "effort=" + effort)
 
     def check_effort(self, expected):
         receipt = json.loads(self.call(*START, *self.token))
         start = next(args for args in self.calls if "worker-start" in args)
-        self.assertEqual(start[start.index("--model") + 1], self.model)
+        self.assertEqual(start[start.index("--model") + 1], "fixture-model")
         self.assertEqual(start[start.index("--effort") + 1], expected)
         self.assertEqual(receipt["effort"], expected)
         self.assertEqual(read()["workers"][receipt["dispatch"]]["effort"], expected)
@@ -531,7 +559,10 @@ class Home(unittest.TestCase):
         self.assertIn("rules task", read()["workers"]["ctx_home"]["effort_reason"])
 
     def test_bad_effort_held_before_launch(self):
-        self.selected_start("--bad")
+        self.selected_start("medium")
+        st = read()
+        st["settings"]["effort"] = "--bad"
+        write(st)
         self.assertIn("effort must be medium or high", self.call(*START, *self.token, code=3))
         self.assertEqual(self.count("worker-start"), 0)
         self.assertNotIn("pending_start", read())
