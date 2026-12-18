@@ -45,6 +45,7 @@ Settings, defaults and the kit's hard limits (docs/2026-12-11-kit-map.md, sectio
   loop.mode                     fast                   fast or thorough: the loop mode a new run
                                                        starts in (decision 103); a run changes it
                                                        with round-state.py set-mode
+  loop.workspaceParent          home                   home or none for new worker workspaces in Home
   loop.workerReviews            on                     on or off: whether building workers run their
                                                        own reviews before the pull request
                                                        (decision 122), for a new run and for a
@@ -133,6 +134,7 @@ DEFAULTS = {
     "credits.reserveUsd": None,  # None: no credits are ever spent
     "design.skill": "super-designer",
     "loop.mode": "fast",         # decision 103: fast or thorough, the mode a new run starts in
+    "loop.workspaceParent": "home",
     "loop.workerReviews": "on",  # decision 122: whether building workers run their own reviews
     "confluence": None,         # None: no repo's Confluence pages are synced (KIT-106)
     "tracker": None,            # None: no tracker, work enters from a PRD only (KIT-199)
@@ -264,6 +266,10 @@ def check_skill(v):
 
 def check_loop_mode(v):
     return (v, None) if v in ("fast", "thorough") else (None, "loop.mode must be fast or thorough")
+
+
+def check_workspace_parent(v):
+    return (v, None) if v in ("home", "none") else (None, "loop.workspaceParent must be home or none")
 
 
 def check_worker_reviews(v):
@@ -490,6 +496,7 @@ CHECKS = {
     "credits.reserveUsd": check_reserve,
     "design.skill": check_skill,
     "loop.mode": check_loop_mode,
+    "loop.workspaceParent": check_workspace_parent,
     "loop.workerReviews": check_worker_reviews,
     "confluence": check_confluence,
     "tracker": check_tracker,
