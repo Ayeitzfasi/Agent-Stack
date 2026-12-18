@@ -22,6 +22,7 @@ setup = SimpleNamespace(**runpy.run_path(str(HERE / "2026-12-13-setup-mac.py")))
 usage = runpy.run_path(str(setup.USAGE_PY))
 Refused = setup.Refused
 PLUGIN = setup.CODEX_PLUGIN
+CLAUDE_CACHE = Path("cache/zeroe/zeroe-agentic")
 ERRORS = (Refused, OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError)
 SHA = re.compile(r"[0-9a-f]{12,40}")
 
@@ -67,9 +68,28 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def claude_kit(home):
+def claude_plugins(home):
+    """Only the profile's plugins entry may redirect to the shared store."""
+    if not home.is_absolute() or ".." in home.parts or home.resolve() != home:
+        raise Refused("Use an absolute Claude home without links.")
     base = home / "plugins"
+    if not base.is_symlink():
+        return base
+    shared = Path.home().resolve() / ".claude/plugins"
+    target = Path(os.readlink(base))
+    # Checking only the final destination would also accept a chain of links.
+    if (target not in (shared, Path(os.path.relpath(shared, home)))
+            or shared.parent.is_symlink() or shared.is_symlink() or not shared.is_dir()):
+        raise Refused("The Claude plugins link must point directly to your main Claude plugins folder.")
+    return shared
+
+
+def claude_kit(home):
+    base = claude_plugins(home)
     installed = base / "installed_plugins.json"
+    known = base / "known_marketplaces.json"
+    if installed.is_symlink() or known.is_symlink():
+        raise Refused("The Claude plugin records must not be links.")
     if not installed.exists():
         return
     entries = read_json(installed)["plugins"].get(PLUGIN)
@@ -78,11 +98,17 @@ def claude_kit(home):
     entry, = entries if isinstance(entries, list) else [entries]
     if entry.get("scope", "user") != "user":
         raise Refused("Only a user installation can be updated here.")
-    source = read_json(base / "known_marketplaces.json")["zeroe"]["source"]
-    cache = base / "cache/zeroe/zeroe-agentic"
+    source = read_json(known)["zeroe"]["source"]
+    cache = base / CLAUDE_CACHE
     root = Path(entry.get("installPath") or cache / entry["version"])
-    if root.parent.resolve() != cache.resolve() or root.name in (".", ".."):
+    # Claude may have recorded the other spelling, even outside an Orca terminal.
+    suffix = Path("plugins") / CLAUDE_CACHE
+    if (not root.is_absolute() or root.name == ".." or root.parent.parts[-len(suffix.parts):] != suffix.parts
+            or claude_plugins(root.parents[len(suffix.parts)]) != base):
         raise Refused("Unexpected Claude kit folder.")
+    if cache.resolve() != cache:
+        raise Refused("The Claude kit cache must not contain links.")
+    root = cache / root.name
     if source["source"] == "directory":
         return Kit("Claude", home, root, source["path"], local=True)
     if source["source"] != "github":
@@ -253,24 +279,43 @@ def switch_claude(path, key, change):
     setup.write_file(path, (json.dumps(data, indent=2) + "\n").encode(), stat.S_IMODE(path.stat().st_mode))
 
 
+def check_claude_tree(folder):
+    # Check all entries, including dangling links and links inside older versions.
+    with os.scandir(folder) as entries:
+        for entry in entries:
+            if entry.is_symlink():
+                raise Refused("The Claude kit folders must not contain links.")
+            if entry.is_dir(follow_symlinks=False):
+                check_claude_tree(entry.path)
+
+
 def apply_claude(change):
     kit = change.kit
-    base = kit.home / "plugins"
+
+    def checked_base():
+        # The store lock does not pin the profile link used by the Claude CLI.
+        folder = claude_plugins(kit.home)
+        if kit.root.parent != folder / CLAUDE_CACHE:
+            raise Refused("The Claude plugins folder changed. Review the update again.")
+        return folder
+
+    base = checked_base()
     settings = kit.home / "settings.json"
     known = base / "known_marketplaces.json"
     files = [known, base / "installed_plugins.json", settings]
     catalog = base / "marketplaces/zeroe"
     paths = [kit.root.parent] if kit.local else [kit.root.parent, catalog]
-    if any(p.resolve() != base.resolve() / p.relative_to(base) for p in paths) or base.is_symlink():
-        raise Refused("The Claude kit folders must not be links.")
     with setup.kit_install_lock(base), tempfile.TemporaryDirectory(dir=base) as tmp:
+        check_claude_tree(base)
         scratch = Path(tmp)
 
         def plugin(*args):
+            checked_base()
             rc, _ = setup.run(["claude", "plugin", *args], cwd=tmp, timeout=setup.FIX_TIMEOUT,
                               env=dict(os.environ, CLAUDE_CONFIG_DIR=str(kit.home), DISABLE_AUTOUPDATER="1"))
             if rc != 0:
                 raise Refused("Claude plugin %s failed. Check Claude Code and marketplace access." % args[0])
+            check_claude_tree(checked_base())
 
         with setup.kit_backup([(p, scratch) for p in paths], files, scratch):
             if change.move:
