@@ -19,8 +19,8 @@
 #       - it adds or changes a deploy job, or reaches prod: a changed job that names deploy,
 #         publish, release, an environment, prod, production or a deploy tool (wrangler, vercel,
 #         netlify and the like); or a change outside the jobs that names deploy, prod or
-#         production, or that sits in a file with such a job. KIT-706 excepts the exact starter deploy
-#         placeholder and, for a new starter file, its exact workflow header;
+#         production, or that sits in a file with such a job. KIT-706 excepts adding the exact starter
+#         deploy placeholder and, for a new starter file, its exact workflow header;
 #       - it adds a secret: an added line that can reach one: a ${{ }} expression naming the
 #         secrets context in any form, a secrets: key (secrets: inherit or a map, or the explicit
 #         key form "? secrets" / ": inherit"), github.token or GITHUB_TOKEN, the github context's
@@ -295,8 +295,15 @@ def workflow(raw, fn):
     owners, indent = jobs_of(lines, fn)
     return lines, owners, indent, raw_lines
 
-def starter_matches(raw_lines, owners):
+def starter_matches(raw_lines, owners, additions, removals):
     """KIT-706: trust only the template shipped beside this checker, never the PR."""
+    # A matching head alone could disable an existing deployment. Require the
+    # entire job to be added, with no existing deploy lines taken out.
+    if any('deploy' in near for near, _ in removals):
+        return False
+    if not set(additions).issuperset(i for i, job in enumerate(owners) if job == 'deploy'):
+        return False
+
     template = Path(sys.argv[5]) / TEMPLATE
     _, expected, _, original = workflow(template.read_bytes(), TEMPLATE)
 
@@ -435,7 +442,7 @@ for f in files:
     starter = (fn == STARTER and status in ('added', 'modified') and not prev
                and 'deploy' in changed_jobs
                and not any(TEMPLATE in (item.get('filename'), item.get('previous_filename')) for item in files)
-               and starter_matches(raw_lines, owners))
+               and starter_matches(raw_lines, owners, added_at, removed))
     for j in sorted(changed_jobs):
         if j in deploy_jobs and not (starter and j == 'deploy'):
             to_owner(f'it adds or changes the job {j} in {fn}, which deploys or reaches prod')

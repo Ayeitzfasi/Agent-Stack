@@ -1052,7 +1052,12 @@ check "merge-check 706: new starter with no secret and the unchanged placeholder
 wf_pr 50 "$starter" "${starter_text%%  deploy:*}" "${starter_text/timeout-minutes: 15/timeout-minutes: 16}"
 check "merge-check 706: add the starter job beside a customized checks job -> coordinator" sh -c "'$MERGE' '$GH/50' | grep -q '^coordinator: '"
 
-filled="${starter_text/          exit 1$'\n\n      # A deploy'/          bash upload.sh$'\n\n      # A deploy'}"
+placeholder=$'          exit 1\n\n      # A deploy'
+filled="${starter_text/"$placeholder"/          bash upload.sh$'\n\n      # A deploy'}"
+wf_pr 50 "$starter" "$filled" "$starter_text"
+check "merge-check 706: replacing a working deploy step with the placeholder -> owner" sh -c "'$MERGE' '$GH/50' | grep -q '^owner: it adds or changes the job deploy in '"
+wf_pr 50 "$starter" "${starter_text/"$placeholder"/      # A deploy}" "$starter_text"
+check "merge-check 706: inserting exit 1 into an existing job -> owner" sh -c "'$MERGE' '$GH/50' | grep -q '^owner: it adds or changes the job deploy in '"
 starter_refused() {
   wf_pr 50 "$starter" "" "$2" added
   check "merge-check 706: $1 -> owner" sh -c "'$MERGE' '$GH/50' | grep -q '^owner: it adds or changes the job deploy in '"
