@@ -245,6 +245,19 @@ def refresh(rs, st, a):
     print("Home refresh " + a.stage + " confirmed.")
 
 
+def parent(rs, st, a):
+    """Resolve the verified Home chat to its local folder even when cwd is the project."""
+    if rs.profile_choice("loop.workspaceParent", ("home", "none"), "home") == "none":
+        print(json.dumps(["--no-parent"]))
+        return
+    chat = st["home"]["chat"]
+    places = orca(rs, "agent", "show", "orca_session_id:" + chat)["places"]
+    require(len(places) == 1 and places[0]["orcaSessionId"] == chat and places[0]["kind"] == "chat"
+            and places[0]["hostId"] == "local" and re.fullmatch(r"folder:[\w-]{1,100}", places[0]["worktreeId"]),
+            "cannot identify the local Home folder")
+    print(json.dumps(["--parent-worktree", places[0]["worktreeId"]]))
+
+
 def start(rs, st, a):
     require(not st.get("pending_start"), "reconcile the previous launch first")
     linked_item(rs, st, a.item)
@@ -288,8 +301,8 @@ def start(rs, st, a):
             "--task-title", title, "--worktree", "path:" + a.worktree, "--agent", "codex", "--item", str(a.item)]
     model = pick.get("model")
     effort, why = "account default", "no model selected"
+    usage = rs.load_usage()
     if model:
-        usage = rs.load_usage()
         asked = st["settings"].get("effort")
         # A project that chose high already supplied the reason for decision 56.
         reason = "project setting" if asked == "high" else None
@@ -301,6 +314,7 @@ def start(rs, st, a):
                                queue_file=a.queue_file, account=pick["account"], model=model,
                                effort=effort, effort_reason=why)
     rs.save(a.run, st)
+    usage.close_fresh_shell(a.worktree, a.fresh_shell, os.getenv("ORCA_CLI_COMMAND") or "orca")
     receipt = orca(rs, *args)
     a.dispatch = receipt["dispatchId"]
     st["pending_start"].update(dispatch=a.dispatch, task_id=receipt.get("taskId"))
@@ -425,6 +439,7 @@ def commands(sub, rs):
     p.set_defaults(fn=run, action=refresh)
 
     for action, fields in ((bind, "bot chat repo repo-path repo-id handover-generation"),
+                           (parent, ""),
                            (start, "item branch worktree queue-file"), (record, "dispatch"),
                            (merge, "url head subject")):
         p = sub.add_parser("home-" + action.__name__)
@@ -435,4 +450,6 @@ def commands(sub, rs):
                            required=True)
         if action == bind:
             p.add_argument("--previous-chat")
+        if action == start:
+            p.add_argument("--fresh-shell", help="initial handle from a new local workspace with setup skipped")
         p.set_defaults(fn=run, action=action)

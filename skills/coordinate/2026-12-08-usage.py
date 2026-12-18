@@ -54,7 +54,7 @@ Commands. Each prints JSON on stdout; when it refuses, it also prints a one-line
         `line`. Exit 0 start, 4 hold, 5 read-first (a worker account's screen is missing or over
         30 minutes old: read-screen it, then pick again), 3 the read failed.
   start-terminal [--account NAME] --workspace WS --title T [--files LIST] [--fix-round N]
-                 [--raise-why TEXT] [--effort medium|high] [--model M]
+                 [--raise-why TEXT] [--effort medium|high] [--model M] [--fresh-shell HANDLE]
                  [--agent claude|codex] [--coordinator --bind RUN --note PATH]
         opens the worker's terminal: `orca terminal create` running
         `env -- CLAUDE_CONFIG_DIR='<the account's profile home>' claude --model M --effort E
@@ -1993,10 +1993,10 @@ def running_account_answer(reading, files, name, table, workspace, repo=None, ru
             "plan": plan}
 
 
-def orca_call(args, timeout=None):
+def orca_call(args, timeout=None, executable="orca"):
     """(exit code, stdout) of one orca command, or (None, why) when it could not run."""
     try:
-        p = subprocess.run(["orca"] + args, capture_output=True, text=True, timeout=timeout or ORCA_TIMEOUT)
+        p = subprocess.run([executable] + args, capture_output=True, text=True, timeout=timeout or ORCA_TIMEOUT)
     except (OSError, subprocess.TimeoutExpired) as e:
         return None, "orca %s could not run (%s)" % (" ".join(args[:2]), type(e).__name__)
     return p.returncode, p.stdout
@@ -2034,7 +2034,68 @@ def account_claude(cmd_name, name, workspace, title, claude_args):
     return ws, cmd
 
 
-def account_terminal(cmd_name, name, workspace, title, claude_args):
+def close_fresh_shell(ws, handle, executable="orca"):
+    """Only the original local handle captured just after creation with setup skipped.
+
+    A preview can hide earlier work. Check the initial stream and then the
+    rendered prompt for new input. Leave other shells and layouts alone.
+    """
+    if not handle or not re.fullmatch(r"term_[a-zA-Z0-9_-]{1,100}", handle):
+        return
+
+    def local(*args):
+        rc, out = orca_call([*args, "--environment", "local", "--json"], timeout=5, executable=executable)
+        reply = json.loads(out)
+        if rc or reply["ok"] is not True:
+            raise ValueError
+        return reply["result"]
+
+    action = "verify"
+    try:
+        selector = "path:" + ws
+        tree = local("worktree", "show", "--worktree", selector)["worktree"]
+        created = tree["createdAt"]
+        if not (tree["path"] == ws and tree["hostId"] == "local" and tree["isMainWorktree"] is False
+                and tree["cliProvenance"]["kind"] == "created-by-cli"
+                and 0 <= time.time() * 1000 - created <= 120_000):
+            return
+        listing = local("terminal", "list", "--worktree", selector)
+        if listing["truncated"] is not False or listing["totalCount"] != 1 or len(listing["terminals"]) != 1:
+            return
+        shell = listing["terminals"][0]
+        name = Path(ws).name
+        if not (shell["handle"] == handle and shell["worktreeId"] == tree["id"] and shell["worktreePath"] == ws
+                and shell["branch"] == tree["branch"] and shell["executionHostId"] == "local"
+                and shell["connected"] is True and shell["writable"] is True and shell["orphaned"] is False
+                and shell["verdict"] == "live" and not shell.get("agentIdentity") and not shell.get("paneTitle")
+                and 0 <= shell["lastOutputAt"] - created <= 5000 and shell["title"] == name
+                and re.fullmatch(r"[\w.-]+@[\w.-]+ " + re.escape(name) + " %", shell["preview"])):
+            return
+        for source, flags in (("stream", []), ("screen", ["--screen"])):
+            view = local("terminal", "read", "--terminal", handle, *flags)["terminal"]
+            if not (view["handle"] == handle and view["status"] == "running" and view["source"] == source
+                    and view["limited"] is False and view["truncated"] is False
+                    and view["oldestCursor"] == view["latestCursor"] == "0" and view["tail"] == [shell["preview"]]):
+                return
+        # Orca has no conditional close. If the user switched to the workspace
+        # or output changed during inspection, leave the shell in place.
+        status = local("worktree", "ps")
+        matches = [w for w in status["worktrees"] if w["worktreeId"] == tree["id"]]
+        if status["truncated"] is not False or len(matches) != 1:
+            return
+        current = matches[0]
+        if not (current["hostId"] == "local" and current["isActive"] is False and current["agents"] == []
+                and current["createdAt"] == current["lastActivityAt"] == created
+                and current["lastOutputAt"] == shell["lastOutputAt"] and current["liveTerminalCount"] == 1
+                and current["unverifiableTerminalCount"] == 0):
+            return
+        action = "close"
+        local("terminal", "close", "--terminal", handle)
+    except (KeyError, TypeError, ValueError, OSError, OverflowError):
+        print(f"Orca could not {action} the fresh shell. Continuing the worker start.", file=sys.stderr)
+
+
+def account_terminal(cmd_name, name, workspace, title, claude_args, fresh_shell=None):
     """Open one terminal on one account, per session (decision 58 part 3): `orca terminal create`
     running `env -- CLAUDE_CONFIG_DIR='<its profile home>' claude <args>`, never `orca account select`.
     Why `env --` (session 184): when every word before `claude` is a NAME=value, Orca's terminal
@@ -2049,6 +2110,8 @@ def account_terminal(cmd_name, name, workspace, title, claude_args):
     if parts is None:
         return 1, ""
     ws, cmd = parts
+    if fresh_shell and os.getenv("ORCA_ENVIRONMENT") in (None, "", "local") and not os.getenv("ORCA_PAIRING_CODE"):
+        close_fresh_shell(ws, fresh_shell)
     return open_terminal(cmd_name, ws, title, "env -- " + cmd + " --dangerously-skip-permissions")
 
 
@@ -2212,7 +2275,7 @@ def coordinator_start_line(name, workspace, title, model, bind, note, agent):
 
 
 def start_terminal(name, workspace, title, effort, model, files=None, fix_round=0, raise_why=None,
-                   coordinator=False, bind=None, note=None, agent="claude"):
+                   coordinator=False, bind=None, note=None, agent="claude", fresh_shell=None):
     """The worker's terminal on the picked account. Prints Orca's answer; the round passes its
     handle to `orca orchestration worker-start --terminal`. The effort is decision 56's
     (start_effort), and its one line goes to stderr for the round log. With one account in the
@@ -2272,7 +2335,8 @@ def start_terminal(name, workspace, title, effort, model, files=None, fix_round=
         print("usage: start-terminal: %s" % why, file=sys.stderr)
         return 1
     rc, out = account_terminal("start-terminal", name, workspace, title, "--model %s --effort %s --autocompact %s "
-                               "--strict-mcp-config" % (model, effort, START_AUTOCOMPACT))
+                               "--strict-mcp-config" % (model, effort, START_AUTOCOMPACT),
+                               fresh_shell=None if fix_round else fresh_shell)
     if rc == 0:
         print(start_effort_line(title, effort, why), file=sys.stderr)
     sys.stdout.write(out)
@@ -2553,6 +2617,7 @@ def main(argv=None):
         if name == "start-terminal":
             p.add_argument("--account", default=None, help="may be left out when the profile has one account")
             p.add_argument("--workspace", required=True)
+            p.add_argument("--fresh-shell", help="initial handle from a new local workspace with setup skipped")
             p.add_argument("--model", default=None, help="default: the models file's worker role, or coordinator with --coordinator")
             p.add_argument("--coordinator", action="store_true",
                            help="print the coordinator's handover command, to type out in full; opens nothing")
@@ -2580,7 +2645,7 @@ def main(argv=None):
     if a.cmd == "start-terminal":
         files = None if a.files is None else split_files(a.files)
         return start_terminal(a.account, a.workspace, a.title, a.effort, a.model, files, a.fix_round, a.raise_why,
-                              a.coordinator, a.bind, a.note, a.agent)
+                              a.coordinator, a.bind, a.note, a.agent, a.fresh_shell)
     if a.cmd == "start-effort":
         title = terminal_title(a.title)
         if title is None:

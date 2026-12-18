@@ -4,13 +4,16 @@ import importlib.util
 import io
 import json
 import os
-import shutil
 import runpy
-from unittest.mock import patch
+import shutil
 import subprocess
 import sys
+import tempfile
+import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 HERE = Path(__file__).resolve().parent
 ROOT = Path.cwd()
@@ -45,9 +48,139 @@ def write(data, path=FILE):
     path.write_text(json.dumps(data))
 
 
+class WorkerWorkspace(unittest.TestCase):
+    """Run from the checkout too, without the coordinate suite's fake Git and Orca."""
+    def setUp(self):
+        self.state = SimpleNamespace(**runpy.run_path(str(STATE)))
+        self.home = runpy.run_path(str(HERE / "2026-12-17-home-chat.py"))
+        self.usage = self.state.load_usage()
+        self.handle = "term_fresh"
+        self.prompt = "demo@host farewell %"
+        self.tree = dict(id="repo::" + str(WS), path=str(WS), createdAt=int(time.time() * 1000),
+                         cliProvenance=dict(kind="created-by-cli"), branch="refs/heads/" + BRANCH,
+                         isMainWorktree=False, hostId="local")
+        self.shell = dict(handle=self.handle, worktreeId=self.tree["id"], worktreePath=str(WS),
+                          branch=self.tree["branch"], connected=True, writable=True, orphaned=False,
+                          executionHostId="local", verdict="live", lastOutputAt=self.tree["createdAt"],
+                          title=WS.name, preview=self.prompt)
+        self.inventory = dict(terminals=[self.shell], totalCount=1, truncated=False)
+        self.stream = dict(handle=self.handle, source="stream", status="running", tail=[self.prompt],
+                           truncated=False, limited=False, oldestCursor="0", latestCursor="0")
+        self.screen = dict(self.stream, source="screen")
+        self.current = dict(worktreeId=self.tree["id"], createdAt=self.tree["createdAt"], hostId="local",
+                            lastActivityAt=self.tree["createdAt"], lastOutputAt=self.shell["lastOutputAt"],
+                            isActive=False, agents=[], liveTerminalCount=1, unverifiableTerminalCount=0)
+        self.calls, self.failure = [], None
+        self.usage.orca_call = self.orca
+
+    def test_workspace_parent(self):
+        place = dict(kind="chat", orcaSessionId="home", hostId="local", worktreeId="folder:home")
+        lookup = Mock(return_value=dict(places=[place]))
+        parent = self.home["parent"]
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, ZEROE_AGENTIC_DIR=folder), \
+                patch.dict(parent.__globals__, orca=lookup):
+            for loop, expected in (({}, ["--parent-worktree", "folder:home"]),
+                                   (dict(workspaceParent="none"), ["--no-parent"]),
+                                   (dict(workspaceParent="other"), ["--parent-worktree", "folder:home"])):
+                write(dict(loop=loop), Path(folder) / "profile.json")
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    parent(self.state, dict(home=dict(chat="home")), None)
+                self.assertEqual(json.loads(out.getvalue()), expected)
+            self.assertEqual(lookup.call_count, 2)
+            lookup.assert_called_with(self.state, "agent", "show", "orca_session_id:home")
+            place["orcaSessionId"] = "other"
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                parent(self.state, dict(home=dict(chat="home")), None)
+
+    def orca(self, args, **kwargs):
+        self.calls.append(args[1])
+        if args[1] in ("read", "close"):
+            self.assertEqual(args[2:4], ["--terminal", self.handle])
+            self.assertNotIn("--all", args)
+            self.assertNotIn("--tab", args)
+        if args[1] == self.failure:
+            return 1, "private failure"
+        view = self.screen if "--screen" in args else self.stream
+        result = dict(show=dict(worktree=self.tree), list=self.inventory, read=dict(terminal=view),
+                      ps=dict(worktrees=[self.current], truncated=False),
+                      close={}, create=dict(terminal=dict(handle="term_worker")))[args[1]]
+        return 0, json.dumps(dict(ok=True, result=result))
+
+    def claude(self, *flags):
+        err = io.StringIO()
+        with patch.object(self.usage, "account_claude", return_value=(str(WS), "claude")), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            self.assertEqual(self.usage.main(["start-terminal", "--account", "demo", "--workspace", str(WS),
+                                              "--title", "worker", "--model", "claude-demo", *flags]), 0)
+        self.assertEqual(self.calls[-1], "create")
+        return err.getvalue()
+
+    def test_claude_closes_only_original_shell_before_start(self):
+        self.claude("--fresh-shell", self.handle)
+        self.assertEqual(self.calls, ["show", "list", "read", "read", "ps", "close", "create"])
+
+    def test_reuse_and_fix_leave_terminals_alone(self):
+        self.claude()
+        self.claude("--fresh-shell", self.handle, "--fix-round", "1")
+        self.assertEqual(self.calls, ["create", "create"])
+
+    def test_keep_unproven_shell(self):
+        for row, change in (
+                (self.tree, dict(createdAt=1)), (self.tree, dict(isMainWorktree=True)),
+                (self.tree, dict(createdAt=None)), (self.shell, dict(lastOutputAt=self.tree["createdAt"] + 9000)),
+                (self.shell, dict(handle="term_replacement")), (self.shell, dict(agentIdentity="claude")),
+                (self.shell, dict(worktreePath="/other")), (self.shell, dict(title="setup")),
+                (self.inventory, dict(terminals=[self.shell, self.shell])), (self.inventory, dict(truncated=True)),
+                (self.stream, dict(tail=["setup", self.prompt])), (self.stream, dict(tail=[self.prompt + " git"])),
+                (self.screen, dict(tail=[self.prompt + " typing"])),
+                (self.current, dict(isActive=True)), (self.current, dict(agents=[{}])),
+                (self.current, dict(lastOutputAt=self.shell["lastOutputAt"] + 1)),
+                (self.stream, dict(tail=[])), (self.stream, dict(limited=True)), (self.stream, dict(latestCursor="4"))):
+            with self.subTest(change=change), patch.dict(row, change):
+                self.claude("--fresh-shell", self.handle)
+                self.assertNotIn("close", self.calls)
+
+    def test_close_failure_warns_and_starts(self):
+        self.failure = "close"
+        err = self.claude("--fresh-shell", self.handle)
+        self.assertIn("could not close", err)
+        self.assertNotIn("private failure", err)
+        self.assertEqual(self.calls[-2:], ["close", "create"])
+
+    def test_home_closes_before_supervised_start(self):
+        start = self.home["start"]
+        rs = Mock(PROTECTED=set(), USAGE_SCRIPT="usage")
+        rs.load_usage.return_value = self.usage
+        rs.ready.return_value = dict(start=[dict(queue_file=str(QUEUE), branch=BRANCH, title="demo",
+                                                 files=["demo"], worker_spec_file="spec")])
+        rs.tool.return_value = 0, json.dumps(dict(action="start-codex", account="demo")), ""
+        rs.start_gate.return_value = True, ""
+        args = SimpleNamespace(item=9, run=RUN, branch=BRANCH, worktree=str(WS),
+                               queue_file=str(QUEUE), fresh_shell=self.handle)
+
+        def launch(*args):
+            self.calls.append(args[2])
+            return dict(dispatchId="ctx_demo")
+
+        with patch.dict(start.__globals__, linked_item=Mock(), workspace=Mock(), workers=Mock(),
+                        verify=Mock(), record=Mock(), orca=launch):
+            for occupied, failure in ((False, None), (True, None), (False, "close")):
+                self.calls.clear()
+                self.current["isActive"], self.failure = occupied, failure
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    start(rs, dict(workers={}, settings=dict(branch_style="plain")), args)
+                self.assertEqual(self.calls[-1], "worker-start")
+                self.assertEqual(self.calls.count("close"), 0 if occupied else 1)
+                self.assertEqual("could not close" in err.getvalue(), bool(failure))
+
+
 class Home(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        if ROOT == HERE.parents[1]:
+            raise unittest.SkipTest("Home integration tests require test-home-chat-loop.sh's isolated world")
         assert os.environ["ZEROE_AGENTIC_DIR"] == str(ROOT / "zeroe")
         for name in ("gh", "orca"):
             assert shutil.which(name) == str(ROOT / "bin" / name)
@@ -64,7 +197,7 @@ class Home(unittest.TestCase):
                        "https://github.com/" + REPO + ".git").returncode == 0
         assert command("orca", "worktree", "create", "--repo", "path:" + str(ROOT / "repo"),
                        "--name", "farewell", "--branch", BRANCH, "--base-branch", "origin/main",
-                       "--no-parent", "--setup", "skip", "--json").returncode == 0
+                       "--parent-worktree", "folder:home", "--setup", "skip", "--json").returncode == 0
         (ROOT / "zeroe/ledger").mkdir()
         cls.reservation = ROOT / "zeroe/ledger/Example-demo-repo.json"
         cls.ready = QUEUE.read_text().replace("title:", "branch: EX-1/farewell\ntitle:")
